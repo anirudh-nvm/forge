@@ -159,7 +159,7 @@ export default function TodayScreen() {
     commitments.filter((c) => normalizeTitle(c.title) === normalizeTitle(title)).length;
   const unscheduled = todayPlan?.unscheduled ?? [];
   const warnings = todayPlan?.warnings ?? [];
-  const brief = todayPlan ? generateLiveBrief(dayState, todayPlan, personality) : null;
+  const brief = todayPlan ? generateLiveBrief(dayState, todayPlan, personality, userName) : null;
   const narration = todayPlan ? narratePlan(todayPlan) : null;
   const planStatus: PlanStatus | null = todayPlan?.status ?? null;
   const [showFullSchedule, setShowFullSchedule] = useState(false);
