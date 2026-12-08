@@ -1,0 +1,163 @@
+import { describe, it, expect, vi } from "vitest";
+
+import { scheduleDay } from "../src/brain/Scheduler";
+import { generatePlan } from "../src/brain/Brain";
+import { extractTimes } from "../src/brain/pipeline/TimeExtractor";
+import { generateLiveBrief } from "../src/day/LiveBriefEngine";
+import { DailyReflectionEngine } from "../src/reflection/DailyReflectionEngine";
+import { isKept, type Commitment } from "../src/types/commitment";
+import type { TodayPlan } from "../src/types/todayPlan";
+import type { FixedEvent, FlexibleTask } from "../src/brain/types";
+
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() },
+}));
+
+// Found by running the app in the simulator at 10:40 PM.
+
+const at = (h: number, m = 0) => new Date(2026, 11, 8, h, m);
+
+function fixed(title: string, startTime: string, endTime: string): FixedEvent {
+  return { title, startTime, endTime, confidence: 0.95 };
+}
+
+function task(overrides: Partial<FlexibleTask>): FlexibleTask {
+  return { title: "Task", constraints: [], confidence: 0.8, ...overrides };
+}
+
+function commitment(overrides: Partial<Commitment>): Commitment {
+  return {
+    id: "c1",
+    title: "Gym",
+    startTime: "7:00 AM",
+    endTime: "8:00 AM",
+    completed: false,
+    locked: true,
+    priority: "high",
+    ...overrides,
+  };
+}
+
+describe("fixed events that already passed", () => {
+  it("reports a passed event instead of moving it to now", () => {
+    const { plan } = scheduleDay([fixed("Gym", "7:00 AM", "8:00 AM")], [], [], [], at(22, 40));
+    expect(plan.commitments.find((c) => c.title === "Gym")).toBeUndefined();
+    const gym = plan.unscheduled.find((u) => u.title === "Gym");
+    expect(gym?.reason).toBe("7:00 AM – 8:00 AM has already passed today");
+  });
+
+  it("keeps the remaining part of an event that is in progress", () => {
+    const { plan } = scheduleDay([fixed("College", "9:00 AM", "5:00 PM")], [], [], [], at(13, 30));
+    const college = plan.commitments.find((c) => c.title === "College");
+    expect(college?.startTime).toBe("1:30 PM");
+    expect(college?.endTime).toBe("5:00 PM");
+  });
+
+  it("does not treat an overnight event as passed", () => {
+    const { plan } = scheduleDay([fixed("Sleep", "11:30 PM", "7:00 AM")], [], [], [], at(22, 40));
+    expect(plan.unscheduled.find((u) => u.title === "Sleep")).toBeUndefined();
+    expect(plan.commitments.find((c) => c.title === "Sleep")?.startTime).toBe("11:30 PM");
+  });
+
+  it("leaves future events where the user put them", () => {
+    const { plan } = scheduleDay([fixed("Gym", "7:00 PM", "8:00 PM")], [], [], [], at(9));
+    expect(plan.commitments.find((c) => c.title === "Gym")?.startTime).toBe("7:00 PM");
+  });
+
+  it("plans the walkthrough sentence honestly late in the evening", async () => {
+    const out = await generatePlan({
+      conversation: "gym at 7am for an hour, college 9 to 5, then 2 hours of dsa and read for 30 min before bed",
+      priorities: [],
+      currentTime: at(22, 40),
+    });
+    const titles = out.todayPlan.unscheduled.map((u) => u.title);
+    expect(titles).toEqual(expect.arrayContaining(["Gym", "College"]));
+    expect(out.todayPlan.commitments.find((c) => c.title === "Gym")).toBeUndefined();
+    for (const u of out.todayPlan.unscheduled) {
+      expect(u.reason).not.toMatch(/constraints:|anytime/);
+    }
+  });
+});
+
+describe("readable reasons for tasks that don't fit", () => {
+  it("says how much time is missing", () => {
+    const { plan } = scheduleDay([], [task({ title: "DSA", estimatedMinutes: 120 })], [], [], at(22, 40));
+    expect(plan.unscheduled[0].reason).toBe("needs 2h but the longest free gap left is 1h 15m");
+  });
+});
+
+describe("bare time ranges", () => {
+  it('reads "college 9 to 5" as 9 AM – 5 PM', () => {
+    expect(extractTimes("college 9 to 5")).toEqual({ startTime: "9:00 AM", endTime: "5:00 PM" });
+  });
+
+  it("keeps the college block in a longer sentence", async () => {
+    const out = await generatePlan({
+      conversation: "gym at 7am for an hour, college 9 to 5, then 2 hours of dsa",
+      priorities: [],
+      currentTime: at(6),
+    });
+    const college = out.todayPlan.commitments.find((c) => c.title === "College");
+    expect(college?.startTime).toBe("9:00 AM");
+    expect(college?.endTime).toBe("5:00 PM");
+  });
+
+  it.each(["study 2 to 3 hours", "do 1 to 2 sessions of dsa", "run 5 to 10 km"])(
+    "does not read %s as a time range",
+    (text) => {
+      expect(extractTimes(text)).toEqual({});
+    }
+  );
+});
+
+describe("kept commitments", () => {
+  it("counts only completed and mostly completed outcomes as kept", () => {
+    expect(isKept({ completed: true, outcome: "completed" })).toBe(true);
+    expect(isKept({ completed: true, outcome: "mostlyCompleted" })).toBe(true);
+    expect(isKept({ completed: true, outcome: "notCompleted" })).toBe(false);
+    expect(isKept({ completed: true, outcome: "skipped" })).toBe(false);
+    expect(isKept({ completed: false })).toBe(false);
+    // Plans saved before outcomes were recorded.
+    expect(isKept({ completed: true })).toBe(true);
+  });
+
+  it("the day-complete brief counts real completions", () => {
+    const plan = {
+      commitments: [
+        commitment({ id: "a", completed: true, outcome: "completed" }),
+        commitment({ id: "b", title: "Read", completed: true, outcome: "mostlyCompleted" }),
+        commitment({ id: "c", title: "DSA", completed: true, outcome: "skipped" }),
+      ],
+      timeline: [],
+      summary: [],
+    } as unknown as TodayPlan;
+    const brief = generateLiveBrief({ phase: "day_complete" }, plan);
+    expect(brief.subheadline).toBe("2 commitments kept.");
+  });
+});
+
+describe("reflection without AI", () => {
+  const input = {
+    date: "2026-12-08",
+    commitments: [
+      { title: "Gym", startTime: "7:00 AM", endTime: "8:00 AM", completed: true, outcome: "completed" as const },
+      { title: "DSA", startTime: "6:00 PM", endTime: "8:00 PM", completed: true, outcome: "skipped" as const },
+    ],
+  };
+
+  it("builds stats and a summary from local data", () => {
+    const r = DailyReflectionEngine.buildLocal(input, at(23));
+    expect(r.completedCount).toBe(1);
+    expect(r.totalCount).toBe(2);
+    expect(r.completedTitles).toEqual(["Gym"]);
+    expect(r.skippedTitles).toEqual(["DSA"]);
+    expect(r.plannedMinutes).toBe(180);
+    expect(r.aiSummary).toBe("you kept 1 of 2 promises today. carry dsa into tomorrow.");
+  });
+
+  it("handles an empty day", () => {
+    const r = DailyReflectionEngine.buildLocal({ date: "2026-12-08", commitments: [] }, at(23));
+    expect(r.totalCount).toBe(0);
+    expect(r.aiSummary.length).toBeGreaterThan(0);
+  });
+});

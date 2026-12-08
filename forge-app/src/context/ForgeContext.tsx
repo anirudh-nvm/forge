@@ -298,7 +298,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         ...plan,
         commitments: plan.commitments.map((c) =>
           c.id === currentSession.id
-            ? { ...c, completed: true }
+            ? { ...c, completed: true, outcome }
             : c
         ),
         timeline: plan.timeline.map((t) =>

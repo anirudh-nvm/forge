@@ -1,3 +1,5 @@
+import type { SessionOutcome } from "./todayPlan";
+
 export type CommitmentPriority = "high" | "medium" | "low";
 
 export type PlacementReason =
@@ -28,4 +30,17 @@ export type Commitment = {
   placementReasons?: PlacementReason[];
   explanation?: string;
   confidence?: number;
+  /** How the session for this commitment ended. Set once the user reports it. */
+  outcome?: SessionOutcome;
 };
+
+/**
+ * Whether a resolved commitment counts as a kept promise. `completed` only
+ * means "resolved" (skipped sessions are resolved too), so the outcome decides.
+ * Older saved plans have no outcome; a completed one without it counts as kept.
+ */
+export function isKept(c: Pick<Commitment, "completed" | "outcome">): boolean {
+  if (!c.completed) return false;
+  if (!c.outcome) return true;
+  return c.outcome === "completed" || c.outcome === "mostlyCompleted";
+}

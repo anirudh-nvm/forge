@@ -2,6 +2,7 @@ import type { DayState, CommitmentRef, RecoveryRef } from "./DayStateTypes";
 import type { TodayPlan } from "../types/todayPlan";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import { timeToMinutes } from "./DayStateEngine";
+import { isKept } from "../types/commitment";
 
 export interface LiveBrief {
   headline: string;
@@ -103,7 +104,7 @@ export function generateLiveBrief(
     }
 
     case "day_complete": {
-      const completedCount = state.currentCommitment ? 1 : 0;
+      const completedCount = plan.commitments.filter(isKept).length;
       return {
         headline: "day complete.",
         subheadline: `${completedCount} commitment${completedCount !== 1 ? "s" : ""} kept.`,

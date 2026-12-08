@@ -2,6 +2,7 @@ import type { DailyReflection, DaySummaryInput } from "./DailyReflectionTypes";
 import type { ChatParams, ChatResult } from "../ai/types/AIResponse";
 import { StorageEngine } from "../storage/StorageEngine";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isKept } from "../types/commitment";
 
 function parseTimeToMinutes(timeStr: string): number {
   const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
@@ -15,8 +16,10 @@ function parseTimeToMinutes(timeStr: string): number {
 }
 
 function computeDayStats(input: DaySummaryInput) {
-  const completed = input.commitments.filter((c) => c.completed);
-  const skipped = input.commitments.filter((c) => !c.completed);
+  // "completed" on a commitment means resolved; a skipped session is resolved
+  // too, so the outcome decides what was actually kept.
+  const completed = input.commitments.filter((c) => isKept(c));
+  const skipped = input.commitments.filter((c) => !isKept(c));
   const totalCount = input.commitments.length;
   const completedCount = completed.length;
   const completionRate = totalCount > 0 ? completedCount / totalCount : 0;
@@ -85,9 +88,39 @@ export interface ReflectionDeps {
   chat: (params: ChatParams) => Promise<ChatResult>;
 }
 
+/**
+ * A plain summary built from the day's numbers, so reflection works with no
+ * AI configured. The AI summary, when available, replaces it.
+ */
+function buildLocalSummary(stats: ReturnType<typeof computeDayStats>): string {
+  if (stats.totalCount === 0) {
+    return "nothing was planned today. tomorrow is a fresh start.";
+  }
+  const kept = `you kept ${stats.completedCount} of ${stats.totalCount} promise${stats.totalCount === 1 ? "" : "s"} today.`;
+  if (stats.completedCount === stats.totalCount) {
+    return `${kept} that's what trusting yourself looks like.`;
+  }
+  if (stats.completedCount === 0) {
+    return `${kept} that happens. pick one thing to protect tomorrow.`;
+  }
+  return `${kept} carry ${stats.skippedTitles[0].toLowerCase()} into tomorrow.`;
+}
+
 export class DailyReflectionEngine {
   static computeStats(input: DaySummaryInput) {
     return computeDayStats(input);
+  }
+
+  /** Today's reflection from local data only; no AI needed. */
+  static buildLocal(input: DaySummaryInput, now: Date = new Date()): DailyReflection {
+    const stats = computeDayStats(input);
+    return {
+      id: `refl_${now.getTime()}`,
+      date: input.date,
+      ...stats,
+      aiSummary: buildLocalSummary(stats),
+      savedAt: now.toISOString(),
+    };
   }
 
   static async generateSummary(
