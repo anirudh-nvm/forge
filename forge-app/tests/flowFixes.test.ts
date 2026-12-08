@@ -366,3 +366,31 @@ describe("fixed events inside a longer block", () => {
     expect(plan.warnings.join(" ")).toMatch(/Office overlaps Meeting/);
   });
 });
+
+describe("meal times without am/pm", () => {
+  const meal = async (text: string) => {
+    const out = await generatePlan({ conversation: text, priorities: [], currentTime: at(6) });
+    const c = out.todayPlan.commitments[0];
+    return [c.title, c.startTime, c.endTime];
+  };
+
+  it.each([
+    ["lunch at 10", ["Lunch", "10:00 AM", "11:00 AM"]],
+    ["lunch at 1", ["Lunch", "1:00 PM", "2:00 PM"]],
+    ["lunch at 12", ["Lunch", "12:00 PM", "1:00 PM"]],
+    ["breakfast at 8", ["Breakfast", "8:00 AM", "8:30 AM"]],
+    ["dinner at 8", ["Dinner", "8:00 PM", "9:00 PM"]],
+  ])("places %s sensibly", async (text, expected) => {
+    expect(await meal(text)).toEqual(expected);
+  });
+
+  it("respects am/pm when the user writes it", async () => {
+    expect(await meal("lunch at 10pm")).toEqual(["Lunch", "10:00 PM", "11:00 PM"]);
+    expect(await meal("breakfast at 8pm")).toEqual(["Breakfast", "8:00 PM", "8:30 PM"]);
+  });
+
+  it("keeps the minutes of the start when adding the default length", async () => {
+    expect(await meal("lunch at 11:30")).toEqual(["Lunch", "11:30 AM", "12:30 PM"]);
+    expect(await meal("breakfast at 7:30")).toEqual(["Breakfast", "7:30 AM", "8:00 AM"]);
+  });
+});

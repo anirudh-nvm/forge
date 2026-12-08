@@ -44,6 +44,24 @@ function computeMealEnd(mealKey: string, startTime: string): string {
   return endM === 0 ? `${displayH}:00 ${endPeriod}` : `${displayH}:${String(endM).padStart(2, "0")} ${endPeriod}`;
 }
 
+const WRITTEN_PERIOD = /\d\s*(?:am|pm|a\.m\.|p\.m\.)\b|\b(?:noon|midnight|morning|afternoon|evening|night|tonight)\b/i;
+
+/**
+ * Unqualified hours are read as PM, which puts "breakfast at 8" and
+ * "lunch at 10" in the evening. When the user didn't write am/pm, pick
+ * the period that fits the meal.
+ */
+function mealPeriod(mealKey: string, time: string | undefined): string | undefined {
+  if (!time) return time;
+  const m = time.match(/^(\d{1,2})(:\d{2})\s*(AM|PM)$/);
+  if (!m) return time;
+  const hour = parseInt(m[1], 10);
+  const morning =
+    (mealKey === "breakfast" && hour >= 4 && hour <= 11) ||
+    (mealKey === "lunch" && hour >= 10 && hour <= 11);
+  return morning ? `${hour}${m[2]} AM` : time;
+}
+
 function hasExplicitTime(text: string): boolean {
   return /\d{1,2}\s*(?:am|pm)?\s*-\s*\d{1,2}\s*(?:am|pm)?/i.test(text)
     || /(?:from|between)\s+\d/.test(text)
@@ -117,6 +135,10 @@ export function classifySentence(cleaned: string, original: string): ClassifiedS
       Breakfast: "breakfast",
     };
     mealKey = mealMap[entity];
+    if (mealKey && !WRITTEN_PERIOD.test(cleaned)) {
+      times.startTime = mealPeriod(mealKey, times.startTime);
+      times.endTime = mealPeriod(mealKey, times.endTime);
+    }
     if (mealKey && !hasTime && !times.startTime && !times.endTime) {
       intent = "fixed_event";
       anchorTime = DEFAULT_ANCHOR_TIMES[mealKey as keyof typeof DEFAULT_ANCHOR_TIMES];
