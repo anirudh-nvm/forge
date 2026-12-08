@@ -44,3 +44,17 @@ export function isKept(c: Pick<Commitment, "completed" | "outcome">): boolean {
   if (!c.outcome) return true;
   return c.outcome === "completed" || c.outcome === "mostlyCompleted";
 }
+/** What to say about a commitment that has been answered, or null if it hasn't. */
+export function outcomeLabel(c: Pick<Commitment, "completed" | "outcome">): string | null {
+  if (!c.completed) return null;
+  switch (c.outcome) {
+    case "mostlyCompleted":
+      return "you mostly kept this promise.";
+    case "notCompleted":
+      return "not this time. that's okay.";
+    case "skipped":
+      return "you let this one go.";
+    default:
+      return "you kept this promise.";
+  }
+}

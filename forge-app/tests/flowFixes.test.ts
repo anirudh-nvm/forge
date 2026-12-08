@@ -6,7 +6,7 @@ import { extractTimes } from "../src/brain/pipeline/TimeExtractor";
 import { extractQuantity } from "../src/brain/pipeline/QuantityExtractor";
 import { generateLiveBrief } from "../src/day/LiveBriefEngine";
 import { DailyReflectionEngine } from "../src/reflection/DailyReflectionEngine";
-import { isKept, type Commitment } from "../src/types/commitment";
+import { isKept, outcomeLabel, type Commitment } from "../src/types/commitment";
 import type { TodayPlan } from "../src/types/todayPlan";
 import type { FixedEvent, FlexibleTask } from "../src/brain/types";
 
@@ -200,5 +200,24 @@ describe("short duration words", () => {
     const reading = out.todayPlan.commitments.find((c) => c.title === "Reading");
     expect(reading?.startTime).toBe("9:00 PM");
     expect(reading?.endTime).toBe("9:30 PM");
+  });
+});
+
+describe("answered commitments", () => {
+  it("has no result text until the commitment is answered", () => {
+    expect(outcomeLabel({ completed: false })).toBeNull();
+  });
+
+  it.each([
+    ["completed", "you kept this promise."],
+    ["mostlyCompleted", "you mostly kept this promise."],
+    ["notCompleted", "not this time. that's okay."],
+    ["skipped", "you let this one go."],
+  ] as const)("describes %s", (outcome, text) => {
+    expect(outcomeLabel({ completed: true, outcome })).toBe(text);
+  });
+
+  it("treats plans saved before outcomes existed as kept", () => {
+    expect(outcomeLabel({ completed: true })).toBe("you kept this promise.");
   });
 });
