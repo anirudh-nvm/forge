@@ -1,5 +1,5 @@
 import type { StructuredConstraint } from "../types";
-import { resolveEntity } from "./EntityExtractor";
+import { extractEntities, resolveEntity } from "./EntityExtractor";
 import { extractQuantity } from "./QuantityExtractor";
 import { extractTimes } from "./TimeExtractor";
 import { extractConstraints } from "./ConstraintExtractor";
@@ -52,11 +52,23 @@ function hasExplicitTime(text: string): boolean {
     || /(?:from|between)\s+\w+\s+(?:to|and|until|till)\s+\w+/i.test(text);
 }
 
+/**
+ * The activity a sentence is about. An entity that only appears as the
+ * reference point of a constraint ("decompress right after college") is
+ * not the activity — scheduling it would duplicate the reference event.
+ */
+function resolveSubject(cleaned: string, constraints: StructuredConstraint[]): string | null {
+  const targets = new Set(constraints.map(c => c.target?.toLowerCase()).filter(Boolean));
+  if (targets.size === 0) return resolveEntity(cleaned);
+  const subject = extractEntities(cleaned).find(e => !targets.has(e.normalized.toLowerCase()));
+  return subject ? subject.normalized : null;
+}
+
 export function classifySentence(cleaned: string, original: string): ClassifiedSentence {
-  const entity = resolveEntity(cleaned);
   const times = extractTimes(cleaned);
   const quantity = extractQuantity(cleaned);
   const constraints = extractConstraints(cleaned);
+  const entity = resolveSubject(cleaned, constraints);
   const hasTime = hasExplicitTime(cleaned);
   const { daysFromNow } = detectDayExpression(cleaned);
 

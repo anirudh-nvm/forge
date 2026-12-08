@@ -110,4 +110,24 @@ describe("Time Expressions", () => {
       expect(extractTimes("shift from 9pm to 5")).toEqual({ startTime: "9:00 PM", endTime: "5:00 PM" });
     });
   });
+
+  describe("constraint reference points", () => {
+    it("does not turn 'after college' into a second College task", () => {
+      const { output } = preprocessConversation({
+        conversation: "college from 9 to 5. i want to decompress right after college.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T09:00:00"),
+      });
+      expect(output.extractedItems.filter(i => i.name === "College")).toHaveLength(1);
+    });
+
+    it("still finds the activity when it names a reference point", () => {
+      const { output } = preprocessConversation({
+        conversation: "dsa after lunch.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T09:00:00"),
+      });
+      expect(output.extractedItems.map(i => i.name)).toEqual(["DSA Practice"]);
+    });
+  });
 });

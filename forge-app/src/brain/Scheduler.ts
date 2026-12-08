@@ -128,6 +128,30 @@ interface MealBlock {
 interface TimeSlot {
   start: number;
   end: number;
+  /** True for recovery / break / buffer blocks the scheduler inserted. */
+  rest?: boolean;
+}
+
+/**
+ * The placed block that ends at or before `slotStart`, closest to it.
+ * Blocks are pushed in placement order, not time order, so "the last one
+ * pushed" is not the one preceding a slot.
+ */
+function precedingBlock(blocks: TimeSlot[], slotStart: number): TimeSlot | undefined {
+  let best: TimeSlot | undefined;
+  for (const b of blocks) {
+    if (b.end <= slotStart && (!best || b.end > best.end)) best = b;
+  }
+  return best;
+}
+
+function precedingCommitment(commitments: Commitment[], slotStart: number): Commitment | undefined {
+  let best: Commitment | undefined;
+  for (const c of commitments) {
+    const end = parseTime(c.endTime);
+    if (end <= slotStart && (!best || end > parseTime(best.endTime))) best = c;
+  }
+  return best;
 }
 
 // ── Anchor/meal resolution ──────────────────────────────────────
@@ -348,24 +372,25 @@ function scoreSlot(
   }
 
   // +30 if directly after a recovery/break block
-  const prevBlock = [...placedBlocks].sort((a, b) => b.end - a.end)[0];
-  if (prevBlock && Math.abs(slotStart - prevBlock.end) < 0.5 && prevBlock.end <= slotStart) {
+  const prevBlock = precedingBlock(placedBlocks, slotStart);
+  if (prevBlock?.rest && slotStart - prevBlock.end < 0.5) {
     score += SCORE.AFTER_RECOVERY;
   }
 
+  const prevCommitment = precedingCommitment(allCommitments, slotStart);
+
   // -25 if task starts immediately after a >=6h commitment
-  if (allCommitments.length > 0) {
-    const prev = allCommitments[allCommitments.length - 1];
-    const prevEnd = parseTime(prev.endTime);
-    const prevStart = parseTime(prev.startTime);
+  if (prevCommitment) {
+    const prevEnd = parseTime(prevCommitment.endTime);
+    const prevStart = parseTime(prevCommitment.startTime);
     if (prevEnd - prevStart >= 6 && Math.abs(slotStart - prevEnd) < 0.5) {
       score += SCORE.IMMEDIATE_AFTER_LONG;
     }
   }
 
   // -35 if no recovery between long commitment and this slot
-  if (allCommitments.length > 0) {
-    const prev = allCommitments[allCommitments.length - 1];
+  if (prevCommitment) {
+    const prev = prevCommitment;
     const prevEnd = parseTime(prev.endTime);
     const prevStart = parseTime(prev.startTime);
     if (prevEnd - prevStart >= 4 && Math.abs(slotStart - prevEnd) < 0.5 && prevEnd < slotStart) {
@@ -418,8 +443,8 @@ function scoreSlot(
   }
 
   // +15 near related work
-  if (allCommitments.length > 0 && CATEGORY_BY_NAME[task.title]) {
-    const prev = allCommitments[allCommitments.length - 1];
+  if (prevCommitment && CATEGORY_BY_NAME[task.title]) {
+    const prev = prevCommitment;
     if (CATEGORY_BY_NAME[prev.title] === CATEGORY_BY_NAME[task.title]) {
       const prevEnd = parseTime(prev.endTime);
       if (slotStart >= prevEnd && slotStart - prevEnd <= 1) {
@@ -468,8 +493,8 @@ function collectPlacementReasons(
 ): { code: string; human: string }[] {
   const reasons: { code: string; human: string }[] = [];
 
-  const prevBlock = [...placedBlocks].sort((a, b) => b.end - a.end)[0];
-  if (prevBlock && Math.abs(slotStart - prevBlock.end) < 0.5 && prevBlock.end <= slotStart) {
+  const prevBlock = precedingBlock(placedBlocks, slotStart);
+  if (prevBlock?.rest && slotStart - prevBlock.end < 0.5) {
     reasons.push({
       code: "after_recovery",
       human: `i left ${formatTime(slotStart)} after ${formatTime(prevBlock.end)} because a short recovery break helps you ease back in.`,
@@ -528,8 +553,8 @@ function collectPlacementReasons(
     reasons.push({ code: "preferred_time_window", human: `${task.title} lands in a preferred afternoon window.` });
   }
 
-  if (allCommitments.length > 0) {
-    const prev = allCommitments[allCommitments.length - 1];
+  const prev = precedingCommitment(allCommitments, slotStart);
+  if (prev && slotStart - parseTime(prev.endTime) <= 1) {
     if (CATEGORY_BY_NAME[prev.title] === CATEGORY_BY_NAME[task.title] && CATEGORY_BY_NAME[task.title]) {
       reasons.push({
         code: "near_related",
@@ -906,7 +931,7 @@ export function scheduleDay(
         locked: false,
         recoveryReason: recovery.reason,
       });
-      placedBlocks.push({ start: recoveryStart, end: recoveryEnd });
+      placedBlocks.push({ start: recoveryStart, end: recoveryEnd, rest: true });
       logs.push({
         module: "Scheduler",
         message: `✓ ${recovery.kind} ${formatTime(recoveryStart)} - ${formatTime(recoveryEnd)} after ${event.title}`,
@@ -983,7 +1008,7 @@ export function scheduleDay(
       if (session.breakAfterMinutes > 0 && sessionIdx < sessions.length - 1) {
         const breakStart = best.slot.end;
         const breakEnd = breakStart + session.breakAfterMinutes / 60;
-        placedBlocks.push({ start: breakStart, end: breakEnd });
+        placedBlocks.push({ start: breakStart, end: breakEnd, rest: true });
         recoveryItems.push({
           id: `break-after-${task.title.toLowerCase().replace(/\s+/g, "-")}-${sessionIdx}`,
           kind: "break",
