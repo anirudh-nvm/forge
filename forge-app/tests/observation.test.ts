@@ -191,8 +191,8 @@ describe("ObservationEngine", () => {
         patterns: [
           consistencyPattern({
             commitments: [
-              { title: "DSA", rate: 0.2, total: 5 },
-              { title: "CAT", rate: 0.3, total: 5 },
+              { title: "DSA", rate: 0.2 },
+              { title: "CAT", rate: 0.3 },
             ],
             confidence: 0.5,
           }),

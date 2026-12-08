@@ -7,6 +7,7 @@ function makePlan(timeline: TimelineItem[]): TodayPlan {
   return {
     greeting: "hi",
     summary: [],
+    status: "draft",
     commitments: [],
     timeline,
     unscheduled: [],
@@ -27,7 +28,7 @@ function makeCommitment(overrides: Partial<TimelineItem>): TimelineItem {
   };
 }
 
-function makeRecovery(overrides: Partial<TimelineItem>): TimelineItem {
+function makeRecovery(overrides: Partial<TimelineItem> = {}): TimelineItem {
   return {
     id: "r1",
     kind: "recovery",
@@ -40,7 +41,7 @@ function makeRecovery(overrides: Partial<TimelineItem>): TimelineItem {
   };
 }
 
-function makeMeal(overrides: Partial<TimelineItem>): TimelineItem {
+function makeMeal(overrides: Partial<TimelineItem> = {}): TimelineItem {
   return {
     id: "m1",
     kind: "meal",
@@ -52,7 +53,7 @@ function makeMeal(overrides: Partial<TimelineItem>): TimelineItem {
   };
 }
 
-function makeAnchor(overrides: Partial<TimelineItem>): TimelineItem {
+function makeAnchor(overrides: Partial<TimelineItem> = {}): TimelineItem {
   return {
     id: "a1",
     kind: "anchor",

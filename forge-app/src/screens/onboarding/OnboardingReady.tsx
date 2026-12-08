@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Animated } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -17,26 +17,8 @@ export default function OnboardingReady() {
   const navigation = useNavigation<Nav>();
   const { data } = useOnboarding();
   const { setUserName, setPriorities, setPersonality } = useForge();
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
 
-  useEffect(() => {
-    Animated.sequence([
-      Animated.delay(300),
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }),
-      Animated.delay(1800),
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 400,
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      handleContinue();
-    });
-  }, []);
 
   const handleContinue = async () => {
     try {
@@ -68,6 +50,25 @@ export default function OnboardingReady() {
       console.error("failed to save onboarding:", error);
     }
   };
+
+  useEffect(() => {
+    Animated.sequence([
+      Animated.delay(300),
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 500,
+        useNativeDriver: true,
+      }),
+      Animated.delay(1800),
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      handleContinue();
+    });
+  }, []);
 
   return (
     <SafeAreaView style={styles.container}>

@@ -7,6 +7,7 @@ function makePlan(timeline: TimelineItem[]): TodayPlan {
   return {
     greeting: "hi",
     summary: ["good morning, anirudh."],
+    status: "draft",
     commitments: [],
     timeline,
     unscheduled: [],

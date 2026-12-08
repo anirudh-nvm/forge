@@ -260,9 +260,9 @@ describe("AIClient production layer", () => {
     const params = { messages: [{ role: "user" as const, content: "same prompt" }] };
 
     const results = await Promise.all([
-      client.json(params),
-      client.json(params),
-      client.json(params),
+      client.json<{ ok: boolean }>(params),
+      client.json<{ ok: boolean }>(params),
+      client.json<{ ok: boolean }>(params),
     ]);
 
     expect(results.every((r) => r.data.ok)).toBe(true);
@@ -289,6 +289,9 @@ describe("AIClient production layer", () => {
       async chat() {
         if (shouldFail) throw new Error("boom");
         return { content: "ok", model: "m" };
+      },
+      async json<T>() {
+        return { data: {} as T, model: "m" };
       },
     };
     const client = new AIClient(provider);

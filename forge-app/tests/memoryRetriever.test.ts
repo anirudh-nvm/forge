@@ -84,7 +84,7 @@ function makeReflection(overrides: Partial<ReflectionMemory> = {}): ReflectionMe
 }
 
 function makeTrust(current: number, history: TrustScore["history"] = []): TrustScore {
-  return { current, history };
+  return { stage: "new", current, history };
 }
 
 describe("MemoryRetriever", () => {

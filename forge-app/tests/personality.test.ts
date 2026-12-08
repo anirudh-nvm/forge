@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { narratePlan } from "../src/brain/PlanNarrator";
 import { buildAdjustmentSuggestions } from "../src/engine/AdjustmentSuggestions";
 import type { TodayPlan } from "../src/types/todayPlan";
-import type { Commitment } from "../src/types/commitment";
+import type { Commitment, PlacementReason } from "../src/types/commitment";
 
 // ── Personality Test Suite ──────────────────────────────────────
 // Tests for Sprint 2: "Forge Feels Alive"
@@ -273,7 +273,7 @@ describe("Personality - Forge Feels Alive (Sprint 2)", () => {
 
   describe("CommitmentRow - Inline Explanations", () => {
     it("has placement reasons that map to subtitles", () => {
-      const reasons = [
+      const reasons: PlacementReason[] = [
         "after_fixed_event",
         "after_recovery",
         "preferred_time_window",
@@ -319,7 +319,7 @@ describe("Personality - Forge Feels Alive (Sprint 2)", () => {
 
   describe("Voice Consistency", () => {
     it("all narration headlines are lowercase", () => {
-      const reasons = [
+      const reasons: PlacementReason[] = [
         "after_fixed_event",
         "after_recovery",
         "preferred_time_window",

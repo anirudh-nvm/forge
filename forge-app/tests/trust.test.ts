@@ -3,7 +3,7 @@ import { calculateTrustChange, updateTrustScore, getTrustLevel, getTrustMessage 
 import type { TrustScore } from "../src/types/todayPlan";
 
 function makeScore(current: number): TrustScore {
-  return { current, history: [] };
+  return { stage: "new", current, history: [] };
 }
 
 describe("TrustEngine", () => {
@@ -65,7 +65,7 @@ describe("TrustEngine", () => {
     });
 
     it("preserves existing history", () => {
-      const score: TrustScore = {
+      const score: TrustScore = { stage: "new",
         current: 50,
         history: [{ sessionId: "old", outcome: "completed", isProtected: true, trustChange: 6, timestamp: new Date() }],
       };

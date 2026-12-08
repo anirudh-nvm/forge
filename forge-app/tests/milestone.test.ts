@@ -5,7 +5,7 @@ import type { TrustScore } from "../src/types/todayPlan";
 
 function makeCtx(overrides: Partial<MilestoneContext> = {}): MilestoneContext {
   return {
-    trustScore: { current: 50, history: [] },
+    trustScore: { stage: "new", current: 50, history: [] },
     experiments: [],
     observations: [],
     reflections: [],
@@ -58,7 +58,7 @@ describe("MilestoneEngine", () => {
       const history = makeHistory(15);
       const milestones = detectMilestones(
         makeCtx({
-          trustScore: { current: 62, history },
+          trustScore: { stage: "new", current: 62, history },
         })
       );
       const trust = milestones.find((m) => m.category === "trust_milestone");
@@ -69,7 +69,7 @@ describe("MilestoneEngine", () => {
     it("detects 7-day streak", () => {
       const milestones = detectMilestones(
         makeCtx({
-          trustScore: {
+          trustScore: { stage: "new",
             current: 80,
             history: makeHistory(7),
           },
@@ -115,7 +115,7 @@ describe("MilestoneEngine", () => {
 
       const milestones = detectMilestones(
         makeCtx({
-          trustScore: { current: 60, history },
+          trustScore: { stage: "new", current: 60, history },
         })
       );
       const recovery = milestones.find((m) => m.category === "recovery");
@@ -126,7 +126,7 @@ describe("MilestoneEngine", () => {
       const milestones = detectMilestones(
         makeCtx({
           totalSessions: 10,
-          trustScore: {
+          trustScore: { stage: "new",
             current: 80,
             history: makeHistory(7),
           },
@@ -142,7 +142,7 @@ describe("MilestoneEngine", () => {
       const milestones = detectMilestones(
         makeCtx({
           totalSessions: 10,
-          trustScore: {
+          trustScore: { stage: "new",
             current: 62,
             history: makeHistory(15),
           },
