@@ -17,21 +17,34 @@ function wordToNumber(word: string): number | null {
   return null;
 }
 
-function formatHour(h: number, period?: string): string {
+type TimeToken = { hour: number; minute?: number; period?: string };
+
+/**
+ * Resolve a token to { hour 1–12, minute, AM/PM }.
+ * Unqualified hours default to PM (see applyRange for ranges); 24-hour
+ * input such as "17:30" is converted rather than mislabelled.
+ */
+function resolveToken({ hour, minute = 0, period }: TimeToken): { h: number; m: number; p: "AM" | "PM" } {
   const p = period?.toUpperCase();
-  if (p === "AM" || p === "PM") return `${h}:00 ${p}`;
-  if (h === 12) return "12:00 PM";
-  if (h === 0) return "12:00 AM";
-  if (h < 12) return `${h}:00 PM`;
-  return `${h}:00 AM`;
+  if (p === "AM" || p === "PM") return { h: hour, m: minute, p };
+  if (hour === 0) return { h: 12, m: minute, p: "AM" };
+  if (hour === 12) return { h: 12, m: minute, p: "PM" };
+  if (hour > 12 && hour < 24) return { h: hour - 12, m: minute, p: "PM" };
+  return { h: hour, m: minute, p: "PM" };
 }
 
-function parseTimeToken(token: string): { hour: number; period?: string } | null {
+function formatToken(token: TimeToken): string {
+  const { h, m, p } = resolveToken(token);
+  return `${h}:${String(m).padStart(2, "0")} ${p}`;
+}
+
+function parseTimeToken(token: string): TimeToken | null {
   const explicit = token.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM|am|pm)?$/);
   if (explicit) {
-    const h = parseInt(explicit[1], 10);
-    const p = explicit[3]?.toUpperCase();
-    return { hour: h, period: p };
+    const hour = parseInt(explicit[1], 10);
+    const minute = explicit[2] ? parseInt(explicit[2], 10) : 0;
+    if (hour > 23 || minute > 59) return null;
+    return { hour, minute, period: explicit[3]?.toUpperCase() };
   }
 
   const wordMatch = token.match(/^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)$/i);
@@ -42,13 +55,9 @@ function parseTimeToken(token: string): { hour: number; period?: string } | null
   return null;
 }
 
-type TimeToken = { hour: number; period?: string };
-
 function to24(token: TimeToken): number {
-  const label = formatHour(token.hour, token.period);
-  const [, h, p] = label.match(/^(\d{1,2}):00 (AM|PM)$/)!;
-  const hour = parseInt(h, 10) % 12;
-  return p === "PM" ? hour + 12 : hour;
+  const { h, m, p } = resolveToken(token);
+  return (h % 12) + (p === "PM" ? 12 : 0) + m / 60;
 }
 
 /**
@@ -59,10 +68,10 @@ function to24(token: TimeToken): number {
 function applyRange(result: TimeResult, s: TimeToken | null, e: TimeToken | null): void {
   let start = s;
   if (start && e && !start.period && start.hour >= 1 && start.hour <= 11) {
-    if (start.hour + 12 >= to24(e)) start = { ...start, period: "AM" };
+    if (to24(start) >= to24(e)) start = { ...start, period: "AM" };
   }
-  if (start) result.startTime = formatHour(start.hour, start.period);
-  if (e) result.endTime = formatHour(e.hour, e.period);
+  if (start) result.startTime = formatToken(start);
+  if (e) result.endTime = formatToken(e);
 }
 
 export function extractTimes(text: string): TimeResult {
@@ -83,7 +92,7 @@ export function extractTimes(text: string): TimeResult {
   const until = text.match(/(?:until|till)\s+(?:around\s+)?(\S+)/i);
   if (until) {
     const e = parseTimeToken(until[1]);
-    if (e) result.endTime = formatHour(e.hour, e.period);
+    if (e) result.endTime = formatToken(e);
     return result;
   }
 
@@ -91,16 +100,16 @@ export function extractTimes(text: string): TimeResult {
   if (around) {
     const e = parseTimeToken(around[1]);
     if (e) {
-      result.endTime = formatHour(e.hour, e.period);
+      result.endTime = formatToken(e);
       result.approximate = true;
     }
     return result;
   }
 
-  const atTime = text.match(/at\s+(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)\b/);
+  const atTime = text.match(/\bat\s+(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm)?|noon|midnight)\b/i);
   if (atTime) {
     const s = parseTimeToken(atTime[1]);
-    if (s) result.startTime = formatHour(s.hour, s.period);
+    if (s) result.startTime = formatToken(s);
     return result;
   }
 
