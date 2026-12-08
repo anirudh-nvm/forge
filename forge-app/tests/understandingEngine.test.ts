@@ -274,3 +274,68 @@ describe("Phase 4/5 — Conversational response + ambiguity", () => {
     }
   });
 });
+describe("edit requests in everyday phrasing", () => {
+  const plan = makePlan([
+    makeCommitment({ title: "College", startTime: "9:00 AM", endTime: "5:00 PM" }),
+    makeCommitment({ title: "Gym", startTime: "5:30 PM", endTime: "6:30 PM" }),
+    makeCommitment({ title: "Lunch", startTime: "12:00 PM", endTime: "1:00 PM" }),
+    makeCommitment({ title: "Reading", startTime: "8:30 PM", endTime: "9:30 PM" }),
+  ]);
+
+  const intentOf = (input: string) => understandIntent(input, plan).intent as any;
+
+  it("sets an absolute length", () => {
+    expect(intentOf("i want gym to be 90 min")).toMatchObject({
+      type: "modify_commitment", target: "Gym", changes: { durationMinutes: 90 },
+    });
+    expect(intentOf("make reading last 2 hours").changes.durationMinutes).toBe(120);
+  });
+
+  it("scales a length", () => {
+    expect(intentOf("double workout time")).toMatchObject({ target: "Gym", changes: { durationMinutes: 120 } });
+    expect(intentOf("halve reading").changes.durationMinutes).toBe(30);
+  });
+
+  it("shortens when leaving early, and asks when the amount is a guess", () => {
+    const guessed = intentOf("i want to leave college early");
+    expect(guessed).toMatchObject({ type: "modify_commitment", target: "College", changes: { durationMinutes: 420 } });
+    expect(guessed.confidence).toBeLessThan(0.85);
+
+    const stated = intentOf("leave college an hour early");
+    expect(stated.changes.durationMinutes).toBe(420);
+    expect(stated.confidence).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it("treats a proposed time as a change to confirm, not apply", () => {
+    const intent = intentOf("does 6:30 work for gym");
+    expect(intent).toMatchObject({ type: "modify_commitment", target: "Gym", changes: { startTime: "6:30 PM" } });
+    expect(intent.confidence).toBeLessThan(0.85);
+  });
+
+  it("moves on 'start X later/earlier'", () => {
+    expect(intentOf("start gym later today")).toMatchObject({ type: "move_commitment", target: "Gym", direction: "later" });
+    expect(intentOf("begin gym earlier")).toMatchObject({ direction: "earlier" });
+  });
+
+  it("does not move the whole plan on 'start the day later'", () => {
+    expect(understandIntent("start the day later", plan).status).toBe("general");
+  });
+
+  it("asks before a directionless shift", () => {
+    const intent = intentOf("can we shift lunch");
+    expect(intent).toMatchObject({ type: "move_commitment", target: "Lunch" });
+    expect(intent.confidence).toBeLessThan(0.85);
+  });
+
+  it("adds an item with a leading length and a 'noon' time", () => {
+    expect(intentOf("add a 15 min break at noon")).toMatchObject({
+      type: "add_commitment", title: "Break", startTime: "12:00 PM", durationMinutes: 15,
+    });
+  });
+
+  it("applies an absolute length end to end", () => {
+    const result = processIntent("i want gym to be 90 min", plan);
+    const gym = result.apply?.plan.commitments.find(c => c.title === "Gym");
+    expect(gym).toMatchObject({ startTime: "5:30 PM", endTime: "7:00 PM" });
+  });
+});

@@ -111,6 +111,40 @@ describe("Time Expressions", () => {
     });
   });
 
+  describe("minutes and 24-hour times", () => {
+    it("keeps minutes in a range", () => {
+      expect(extractTimes("college from 9:30 to 4:45")).toEqual({ startTime: "9:30 AM", endTime: "4:45 PM" });
+    });
+
+    it("keeps minutes with an explicit period", () => {
+      expect(extractTimes("gym at 6:15am")).toEqual({ startTime: "6:15 AM" });
+    });
+
+    it("keeps minutes on until/around", () => {
+      expect(extractTimes("work until 5:30")).toEqual({ endTime: "5:30 PM" });
+      expect(extractTimes("done around 7:45")).toEqual({ endTime: "7:45 PM", approximate: true });
+    });
+
+    it("compares minutes when inferring AM for a range start", () => {
+      // 11:30 PM is still before 11:45 PM, so the start stays PM
+      expect(extractTimes("from 11:30 to 11:45")).toEqual({ startTime: "11:30 PM", endTime: "11:45 PM" });
+    });
+
+    it("converts 24-hour input instead of mislabelling it", () => {
+      expect(extractTimes("lab from 14:00 to 17:30")).toEqual({ startTime: "2:00 PM", endTime: "5:30 PM" });
+    });
+
+    it("schedules a minute-precise fixed event end to end", async () => {
+      const { output } = preprocessConversation({
+        conversation: "college from 9:30 to 4:45.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T08:00:00"),
+      });
+      const college = output.extractedItems.find(i => i.name === "College");
+      expect(college).toMatchObject({ startTime: "9:30 AM", endTime: "4:45 PM" });
+    });
+  });
+
   describe("constraint reference points", () => {
     it("does not turn 'after college' into a second College task", () => {
       const { output } = preprocessConversation({
