@@ -47,7 +47,7 @@ function makeMoment(overrides: Partial<CurrentMoment> = {}): CurrentMoment {
     },
     observations: [],
     experiments: [],
-    trust: { current: 60, history: [] },
+    trust: { stage: "new", current: 60, history: [] },
     ...overrides,
   };
 }
@@ -206,7 +206,7 @@ describe("ContextEngine", () => {
         { sessionId: "s2", outcome: "completed" as const, isProtected: true, trustChange: 6, timestamp: new Date("2026-08-11") },
       ];
 
-      const ctx = buildContext(makeMoment({ trust: { current: 70, history } }));
+      const ctx = buildContext(makeMoment({ trust: { stage: "new", current: 70, history } }));
       expect(ctx.trust.trajectory).toBe("improving");
     });
 

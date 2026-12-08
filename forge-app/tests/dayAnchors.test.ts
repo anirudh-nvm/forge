@@ -20,6 +20,8 @@ function makePlan(commitments: Commitment[] = []): TodayPlan {
   return {
     greeting: "hi",
     summary: [],
+    timeline: [],
+    status: "draft",
     commitments,
     unscheduled: [],
     warnings: [],

@@ -33,7 +33,7 @@ function makeInput(overrides: Partial<ForgeMomentInput> = {}): ForgeMomentInput 
     },
     observations: [],
     experiments: [],
-    trust: { current: 60, history: [] },
+    trust: { stage: "new", current: 60, history: [] },
     planningMemory: {
       preferredTimeWindow: "morning",
       timeWindowSuccessRate: 0.85,

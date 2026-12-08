@@ -39,6 +39,8 @@ function makePlan(commitments: Record<string, string | boolean>[]): TodayPlan {
   return {
     greeting: "Good morning",
     summary: [],
+    timeline: [],
+    status: "draft",
     commitments: commitments.map((c, i) => ({
       id: `c_${i}`,
       title: c.title as string,

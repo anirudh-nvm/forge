@@ -39,28 +39,12 @@ export default function OnboardingExplainer() {
   const { data } = useOnboarding();
   const { setUserName, setPriorities, setPersonality } = useForge();
   const [step, setStep] = useState(0);
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
   const autoAdvanceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const text = step === 0 ? STEP_1 : STEP_2;
   const isLastStep = step === STEPS.length - 1;
 
-  useEffect(() => {
-    fadeAnim.setValue(0);
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 800,
-      useNativeDriver: true,
-    }).start();
-
-    autoAdvanceRef.current = setTimeout(() => {
-      handleContinue();
-    }, 7000);
-
-    return () => {
-      if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current);
-    };
-  }, [step]);
 
   const handleContinue = async () => {
     if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current);
@@ -110,6 +94,23 @@ export default function OnboardingExplainer() {
       }
     }
   };
+
+  useEffect(() => {
+    fadeAnim.setValue(0);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 800,
+      useNativeDriver: true,
+    }).start();
+
+    autoAdvanceRef.current = setTimeout(() => {
+      handleContinue();
+    }, 7000);
+
+    return () => {
+      if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current);
+    };
+  }, [step]);
 
   return (
     <SafeAreaView style={styles.container}>

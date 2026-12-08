@@ -52,8 +52,10 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "eval": "tsx evaluation/run.ts",
-    "eval:report": "tsx evaluation/run.ts --json"
+    "eval:report": "tsx evaluation/run.ts --json",
+    "eval:ci": "tsx evaluation/run.ts --min=85"
   },
   "private": true
 }

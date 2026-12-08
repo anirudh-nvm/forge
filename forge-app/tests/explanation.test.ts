@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { narratePlan } from "../src/brain/PlanNarrator";
 import type { TodayPlan } from "../src/types/todayPlan";
-import type { Commitment } from "../src/types/commitment";
+import type { Commitment, PlacementReason } from "../src/types/commitment";
 
 // ── Explanation Test Suite ──────────────────────────────────────
 // Tests for Sprint 3: "Forge Explains Itself"
@@ -265,7 +265,7 @@ describe("Explanations - Forge Explains Itself (Sprint 3)", () => {
 
   describe("Voice Consistency", () => {
     it("all explanations are lowercase", () => {
-      const reasons = [
+      const reasons: PlacementReason[] = [
         "after_fixed_event",
         "after_recovery",
         "preferred_time_window",

@@ -234,6 +234,3 @@ export function createAIClient(
   if (options.fallback) client.setFallback(options.fallback);
   return client;
 }
-
-export { GeminiProvider, OpenAIProvider };
-export type { AIProvider, ChatParams, ChatResult, JSONResult, ProviderStatus };
