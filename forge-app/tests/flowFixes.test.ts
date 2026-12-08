@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { scheduleDay } from "../src/brain/Scheduler";
 import { generatePlan } from "../src/brain/Brain";
 import { extractTimes } from "../src/brain/pipeline/TimeExtractor";
+import { extractQuantity } from "../src/brain/pipeline/QuantityExtractor";
 import { generateLiveBrief } from "../src/day/LiveBriefEngine";
 import { DailyReflectionEngine } from "../src/reflection/DailyReflectionEngine";
 import { isKept, type Commitment } from "../src/types/commitment";
@@ -159,5 +160,45 @@ describe("reflection without AI", () => {
     const r = DailyReflectionEngine.buildLocal({ date: "2026-12-08", commitments: [] }, at(23));
     expect(r.totalCount).toBe(0);
     expect(r.aiSummary.length).toBeGreaterThan(0);
+  });
+});
+
+describe("short duration words", () => {
+  it.each([
+    ["read for 30 min", 30],
+    ["read for 30min", 30],
+    ["read for 45 mins", 45],
+    ["read for 20 minutes", 20],
+    ["study for 1 hour", 60],
+    ["study for 1.5 hours", 90],
+    ["code for 2 hrs", 120],
+    ["code for 2h", 120],
+  ])("reads %s as %i minutes", (text, minutes) => {
+    expect(extractQuantity(text)).toMatchObject({ value: minutes, unit: "minutes" });
+  });
+
+  it("keeps counts as counts", () => {
+    expect(extractQuantity("solve 20 math problems")).toMatchObject({ value: 20, unit: "problems" });
+  });
+
+  it("does not read clock times as durations", () => {
+    expect(extractQuantity("gym at 7 am")).toBeNull();
+    expect(extractQuantity("meeting at 5 then lunch")).toBeNull();
+  });
+
+  it("gives the same answer when called twice", () => {
+    expect(extractQuantity("read for 30 min")?.value).toBe(30);
+    expect(extractQuantity("read for 30 min")?.value).toBe(30);
+  });
+
+  it("schedules 30 minutes of reading before bed, not an hour", async () => {
+    const out = await generatePlan({
+      conversation: "read for 30 min before bed",
+      priorities: [],
+      currentTime: at(6),
+    });
+    const reading = out.todayPlan.commitments.find((c) => c.title === "Reading");
+    expect(reading?.startTime).toBe("9:00 PM");
+    expect(reading?.endTime).toBe("9:30 PM");
   });
 });
