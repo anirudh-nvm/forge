@@ -3,16 +3,40 @@ import type { EvaluatorRule, LogEntry } from "./types";
 import { parseTimeToDecimal as parseTime } from "../utils/timeUtils";
 import { BrainLogger } from "./logger/BrainLogger";
 
+type Timed = { title: string; startTime: string; endTime: string };
+
+// Longest stretch we accept for a range that ends "before" it starts,
+// e.g. sleep 11:30 PM – 7 AM. Anything longer is a misread range.
+const MAX_OVERNIGHT_HOURS = 14;
+
+const SLEEP_TITLE = /\b(sleep|rest|nap|bedtime)\b/i;
+const NOT_WORK_TITLE = /\b(sleep|rest|nap|bedtime|wake|breakfast|lunch|dinner|meal|snack)\b/i;
+
+/** Start and end in hours, with overnight ranges carried past 24. */
+function span(c: Timed): { start: number; end: number; valid: boolean } {
+  const start = parseTime(c.startTime);
+  let end = parseTime(c.endTime);
+  if (end === start) return { start, end, valid: false };
+  if (end < start) {
+    end += 24;
+    if (end - start > MAX_OVERNIGHT_HOURS) return { start, end, valid: false };
+  }
+  return { start, end, valid: true };
+}
+
+function overlaps(a: Timed, b: Timed): boolean {
+  const x = span(a);
+  const y = span(b);
+  if (!x.valid || !y.valid) return false;
+  // An overnight item can meet the next morning's items, so also compare a day apart.
+  return [-24, 0, 24].some((shift) => x.start < y.end + shift && y.start + shift < x.end);
+}
+
 function noOverlapsRule(plan: TodayPlan): EvaluatorRule {
   const commitments = plan.commitments;
   for (let i = 0; i < commitments.length; i++) {
     for (let j = i + 1; j < commitments.length; j++) {
-      const startA = parseTime(commitments[i].startTime);
-      const endA = parseTime(commitments[i].endTime);
-      const startB = parseTime(commitments[j].startTime);
-      const endB = parseTime(commitments[j].endTime);
-
-      if (startA < endB && startB < endA) {
+      if (overlaps(commitments[i], commitments[j])) {
         return {
           name: "No overlapping commitments",
           passed: false,
@@ -26,10 +50,7 @@ function noOverlapsRule(plan: TodayPlan): EvaluatorRule {
 
 function noNegativeDurationsRule(plan: TodayPlan): EvaluatorRule {
   for (const commitment of plan.commitments) {
-    const start = parseTime(commitment.startTime);
-    const end = parseTime(commitment.endTime);
-
-    if (end <= start) {
+    if (!span(commitment).valid) {
       return {
         name: "No negative durations",
         passed: false,
@@ -43,9 +64,9 @@ function noNegativeDurationsRule(plan: TodayPlan): EvaluatorRule {
 function maxWorkWindowRule(plan: TodayPlan): EvaluatorRule {
   let totalHours = 0;
   for (const commitment of plan.commitments) {
-    const start = parseTime(commitment.startTime);
-    const end = parseTime(commitment.endTime);
-    totalHours += end - start;
+    if (NOT_WORK_TITLE.test(commitment.title)) continue;
+    const { start, end, valid } = span(commitment);
+    if (valid) totalHours += end - start;
   }
 
   if (totalHours > 12) {
@@ -59,21 +80,16 @@ function maxWorkWindowRule(plan: TodayPlan): EvaluatorRule {
 }
 
 function sleepBufferRule(plan: TodayPlan): EvaluatorRule {
-  const sleepCommitment = plan.commitments.find(
-    (c) => c.title.toLowerCase().includes("sleep") || c.title.toLowerCase().includes("rest")
-  );
+  const sleepCommitment = plan.commitments.find((c) => SLEEP_TITLE.test(c.title));
 
+  // Most people don't mention sleep; there is nothing to check then.
   if (!sleepCommitment) {
-    return {
-      name: "Sleep buffer",
-      passed: false,
-      reason: "No sleep commitment found",
-    };
+    return { name: "Sleep buffer", passed: true, reason: "" };
   }
 
-  const start = parseTime(sleepCommitment.startTime);
-  const end = parseTime(sleepCommitment.endTime);
-  const sleepHours = end > start ? end - start : 24 - start + end;
+  const { start, end, valid } = span(sleepCommitment);
+  if (!valid) return { name: "Sleep buffer", passed: true, reason: "" }; // reported by the duration rule
+  const sleepHours = end - start;
 
   if (sleepHours < 7) {
     return {

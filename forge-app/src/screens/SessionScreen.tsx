@@ -44,6 +44,10 @@ export default function SessionScreen() {
   } = useForge();
   const currentTime = useCurrentTime();
   const [showCheckIn, setShowCheckIn] = useState(false);
+  // Set when the user says they're done before the session's time is up.
+  // Finishing early still goes through "did you keep this promise?" —
+  // ending a session must never count as kept on its own.
+  const [finishingEarly, setFinishingEarly] = useState(false);
 
   if (isLoading) {
     return (
@@ -133,6 +137,37 @@ export default function SessionScreen() {
     );
   }
 
+  // Every way a session ends goes through this question: the user's own
+  // report is what moves the trust score, never the button that ends it.
+  const outcomeQuestion = (
+    <View>
+      <Body>did you keep this promise?</Body>
+
+      <View style={{ height: Spacing.xl }} />
+
+      <Button
+        title="Yes, completed"
+        onPress={() => completeSession("completed")}
+      />
+      <View style={{ height: Spacing.sm }} />
+      <Button
+        title="Mostly"
+        onPress={() => completeSession("mostlyCompleted")}
+      />
+      <View style={{ height: Spacing.sm }} />
+      <Button
+        title="Not really"
+        onPress={() => completeSession("notCompleted")}
+      />
+      {finishingEarly && !currentSession.outcome && (
+        <>
+          <View style={{ height: Spacing.sm }} />
+          <Button title="Not done yet" onPress={() => setFinishingEarly(false)} />
+        </>
+      )}
+    </View>
+  );
+
   return (
     <Screen>
       <Title>{currentSession.title}</Title>
@@ -186,7 +221,7 @@ export default function SessionScreen() {
         </View>
       )}
 
-      {sessionState === "active" && (
+      {sessionState === "active" && !finishingEarly && (
         <View>
           <Text style={styles.timer}>{formatCountdown(timeRemaining)}</Text>
 
@@ -196,13 +231,13 @@ export default function SessionScreen() {
 
           <View style={{ height: Spacing.xl }} />
 
-          <Button title="Continue" onPress={() => completeSession("completed")} />
+          <Button title="I'm done" onPress={() => setFinishingEarly(true)} />
           <View style={{ height: Spacing.sm }} />
           <Button title="Skip this one" onPress={() => completeSession("skipped")} />
         </View>
       )}
 
-      {sessionState === "completed" && (
+      {(sessionState === "completed" || (sessionState === "active" && finishingEarly)) && (
         <View>
           {currentSession.outcome ? (
             <View>
@@ -226,40 +261,20 @@ export default function SessionScreen() {
               <Button title="View today's schedule" onPress={() => navigation.navigate("Today")} />
             </View>
           ) : (
-            <View>
-              <Body>did you keep this promise?</Body>
-
-              <View style={{ height: Spacing.xl }} />
-
-              <Button
-                title="Yes, completed"
-                onPress={() => completeSession("completed")}
-              />
-              <View style={{ height: Spacing.sm }} />
-              <Button
-                title="Mostly"
-                onPress={() => completeSession("mostlyCompleted")}
-              />
-              <View style={{ height: Spacing.sm }} />
-              <Button
-                title="Not really"
-                onPress={() => completeSession("notCompleted")}
-              />
-            </View>
+            outcomeQuestion
           )}
         </View>
       )}
 
-      {sessionState === "missed" && (
+      {sessionState === "missed" && !currentSession.outcome && (
         <View>
-          <Body>looks like today got away from us.</Body>
-
-          <View style={{ height: Spacing.lg }} />
-
-          <Body>let's protect the next commitment.</Body>
+          <Body>this slot has ended.</Body>
 
           <View style={{ height: Spacing.xl }} />
 
+          {outcomeQuestion}
+
+          <View style={{ height: Spacing.sm }} />
           <Button
             title="Skip this one"
             onPress={() => completeSession("skipped")}

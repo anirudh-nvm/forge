@@ -128,6 +128,30 @@ interface MealBlock {
 interface TimeSlot {
   start: number;
   end: number;
+  /** True for recovery / break / buffer blocks the scheduler inserted. */
+  rest?: boolean;
+}
+
+/**
+ * The placed block that ends at or before `slotStart`, closest to it.
+ * Blocks are pushed in placement order, not time order, so "the last one
+ * pushed" is not the one preceding a slot.
+ */
+function precedingBlock(blocks: TimeSlot[], slotStart: number): TimeSlot | undefined {
+  let best: TimeSlot | undefined;
+  for (const b of blocks) {
+    if (b.end <= slotStart && (!best || b.end > best.end)) best = b;
+  }
+  return best;
+}
+
+function precedingCommitment(commitments: Commitment[], slotStart: number): Commitment | undefined {
+  let best: Commitment | undefined;
+  for (const c of commitments) {
+    const end = parseTime(c.endTime);
+    if (end <= slotStart && (!best || end > parseTime(best.endTime))) best = c;
+  }
+  return best;
 }
 
 // ── Anchor/meal resolution ──────────────────────────────────────
@@ -348,24 +372,25 @@ function scoreSlot(
   }
 
   // +30 if directly after a recovery/break block
-  const prevBlock = [...placedBlocks].sort((a, b) => b.end - a.end)[0];
-  if (prevBlock && Math.abs(slotStart - prevBlock.end) < 0.5 && prevBlock.end <= slotStart) {
+  const prevBlock = precedingBlock(placedBlocks, slotStart);
+  if (prevBlock?.rest && slotStart - prevBlock.end < 0.5) {
     score += SCORE.AFTER_RECOVERY;
   }
 
+  const prevCommitment = precedingCommitment(allCommitments, slotStart);
+
   // -25 if task starts immediately after a >=6h commitment
-  if (allCommitments.length > 0) {
-    const prev = allCommitments[allCommitments.length - 1];
-    const prevEnd = parseTime(prev.endTime);
-    const prevStart = parseTime(prev.startTime);
+  if (prevCommitment) {
+    const prevEnd = parseTime(prevCommitment.endTime);
+    const prevStart = parseTime(prevCommitment.startTime);
     if (prevEnd - prevStart >= 6 && Math.abs(slotStart - prevEnd) < 0.5) {
       score += SCORE.IMMEDIATE_AFTER_LONG;
     }
   }
 
   // -35 if no recovery between long commitment and this slot
-  if (allCommitments.length > 0) {
-    const prev = allCommitments[allCommitments.length - 1];
+  if (prevCommitment) {
+    const prev = prevCommitment;
     const prevEnd = parseTime(prev.endTime);
     const prevStart = parseTime(prev.startTime);
     if (prevEnd - prevStart >= 4 && Math.abs(slotStart - prevEnd) < 0.5 && prevEnd < slotStart) {
@@ -418,8 +443,8 @@ function scoreSlot(
   }
 
   // +15 near related work
-  if (allCommitments.length > 0 && CATEGORY_BY_NAME[task.title]) {
-    const prev = allCommitments[allCommitments.length - 1];
+  if (prevCommitment && CATEGORY_BY_NAME[task.title]) {
+    const prev = prevCommitment;
     if (CATEGORY_BY_NAME[prev.title] === CATEGORY_BY_NAME[task.title]) {
       const prevEnd = parseTime(prev.endTime);
       if (slotStart >= prevEnd && slotStart - prevEnd <= 1) {
@@ -468,8 +493,8 @@ function collectPlacementReasons(
 ): { code: string; human: string }[] {
   const reasons: { code: string; human: string }[] = [];
 
-  const prevBlock = [...placedBlocks].sort((a, b) => b.end - a.end)[0];
-  if (prevBlock && Math.abs(slotStart - prevBlock.end) < 0.5 && prevBlock.end <= slotStart) {
+  const prevBlock = precedingBlock(placedBlocks, slotStart);
+  if (prevBlock?.rest && slotStart - prevBlock.end < 0.5) {
     reasons.push({
       code: "after_recovery",
       human: `i left ${formatTime(slotStart)} after ${formatTime(prevBlock.end)} because a short recovery break helps you ease back in.`,
@@ -528,8 +553,8 @@ function collectPlacementReasons(
     reasons.push({ code: "preferred_time_window", human: `${task.title} lands in a preferred afternoon window.` });
   }
 
-  if (allCommitments.length > 0) {
-    const prev = allCommitments[allCommitments.length - 1];
+  const prev = precedingCommitment(allCommitments, slotStart);
+  if (prev && slotStart - parseTime(prev.endTime) <= 1) {
     if (CATEGORY_BY_NAME[prev.title] === CATEGORY_BY_NAME[task.title] && CATEGORY_BY_NAME[task.title]) {
       reasons.push({
         code: "near_related",
@@ -706,10 +731,15 @@ function assertNoOverlap(plan: TodayPlan): void {
 function assertFixedEventsProtected(plan: TodayPlan, events: FixedEvent[]): void {
   for (const event of events) {
     if (!event.startTime || !event.endTime) continue;
-    const found = plan.commitments.find(c => c.title === event.title && c.locked);
-    if (!found) {
+    // A block split around a nested event is kept as several pieces.
+    const pieces = plan.commitments.filter(c => c.title === event.title && c.locked);
+    if (pieces.length === 0) {
       throw new SchedulerError(`Fixed event "${event.title}" not preserved in plan`);
     }
+    const found = {
+      startTime: pieces.find(c => c.startTime === event.startTime)?.startTime ?? pieces[0].startTime,
+      endTime: pieces.find(c => c.endTime === event.endTime)?.endTime ?? pieces[pieces.length - 1].endTime,
+    };
     if (found.startTime !== event.startTime || found.endTime !== event.endTime) {
       throw new SchedulerError(
         `Fixed event "${event.title}" time changed: ` +
@@ -778,7 +808,83 @@ function assertPlanValid(
   }
 }
 
+/** Plain-language reason a flexible task found no slot, shown to the user. */
+function unscheduledReason(task: FlexibleTask, freeWindows: TimeSlot[]): string {
+  const needed = (task.estimatedMinutes ?? 60) / 60;
+  const longest = freeWindows.reduce((max, w) => Math.max(max, w.end - w.start), 0);
+  if (longest < needed) {
+    return longest <= 0
+      ? "no time left today"
+      : `needs ${formatMinutes(needed * 60)} but the longest free gap left is ${formatMinutes(longest * 60)}`;
+  }
+  const wanted = task.constraints
+    .filter(c => c.type !== "anytime")
+    .map(c => {
+      const target = c.target ? ` ${c.target.toLowerCase()}` : "";
+      return `${c.type.replace(/_/g, " ")}${target}`;
+    });
+  return wanted.length > 0
+    ? `no free slot ${wanted.join(" and ")}`
+    : "no free slot long enough";
+}
+
+function formatMinutes(minutes: number): string {
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return rest === 0 ? `${h}h` : `${h}h ${rest}m`;
+}
+
 // ── Main scheduler ──────────────────────────────────────────────
+
+/**
+ * "office 10 to 6, lunch at 1": the user means a lunch break inside the
+ * workday, not two things at once. Split the longer fixed block around a
+ * shorter one that sits entirely inside it (Office 10–1, Lunch 1–2,
+ * Office 2–6). Partial overlaps are left alone and still reported.
+ */
+function splitAroundNestedFixed(commitments: Commitment[], logs: LogEntry[]): void {
+  const MIN_PIECE_HOURS = 0.25;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const outer of commitments) {
+      if (!outer.locked) continue;
+      const os = parseTime(outer.startTime);
+      const oe = parseTime(outer.endTime);
+      if (oe <= os) continue; // overnight
+      const inner = commitments.find((c) => {
+        if (c === outer || !c.locked) return false;
+        const is = parseTime(c.startTime);
+        const ie = parseTime(c.endTime);
+        return ie > is && is >= os && ie <= oe && ie - is < oe - os;
+      });
+      if (!inner) continue;
+
+      const is = parseTime(inner.startTime);
+      const ie = parseTime(inner.endTime);
+      const pieces: Commitment[] = [];
+      if (is - os >= MIN_PIECE_HOURS) {
+        pieces.push({ ...outer, endTime: inner.startTime });
+      }
+      if (oe - ie >= MIN_PIECE_HOURS) {
+        pieces.push({
+          ...outer,
+          id: makeCommitmentId(outer.title, [...commitments, ...pieces]),
+          startTime: inner.endTime,
+        });
+      }
+      commitments.splice(commitments.indexOf(outer), 1, ...pieces);
+      logs.push({
+        module: "Scheduler",
+        message: `✓ Split ${outer.title} ${outer.startTime} - ${outer.endTime} around ${inner.title} ${inner.startTime} - ${inner.endTime}`,
+      });
+      changed = true;
+      break;
+    }
+  }
+}
 
 export function scheduleDay(
   fixedEvents: FixedEvent[],
@@ -864,16 +970,37 @@ export function scheduleDay(
       logs.push({ module: "Scheduler", message: `✓ Fixed hallucinated duration for ${event.title}: derived start ${event.startTime}` });
     }
 
-    // Clamp past fixed events to dayStart
-    if (adjustedEnd <= dayStart) {
+    // With a real clock, a fixed event that is already over stays where the
+    // user put it: report it instead of silently moving "gym at 7am" to 10:45 PM.
+    // Overnight events (11 PM → 7 AM) end tomorrow, so they are never "over".
+    const crossesMidnight = adjustedEnd < adjustedStart;
+    if (currentTime && !crossesMidnight && adjustedEnd <= currentHour) {
+      unscheduled.push({
+        title: event.title,
+        reason: `${formatTime(adjustedStart)} – ${formatTime(adjustedEnd)} has already passed today`,
+      });
+      event.startTime = undefined;
+      event.endTime = undefined;
+      logs.push({ module: "Scheduler", message: `✗ ${event.title} already passed (${formatTime(adjustedStart)} - ${formatTime(adjustedEnd)})` });
+      continue;
+    }
+    if (currentTime && !crossesMidnight && adjustedStart < currentHour) {
+      // Happening right now — keep the part that is left.
+      adjustedStart = currentHour;
+      event.startTime = formatTime(adjustedStart);
+      logs.push({ module: "Scheduler", message: `✓ ${event.title} is in progress; keeping ${event.startTime} - ${event.endTime}` });
+    }
+
+    // Without a clock, clamp events before the default day start
+    if (!currentTime && adjustedEnd <= dayStart) {
       // Entirely in the past — shift to dayStart
       adjustedStart = dayStart;
       adjustedEnd = dayStart + eventDuration;
       event.startTime = formatTime(adjustedStart);
       event.endTime = formatTime(adjustedEnd);
       logs.push({ module: "Scheduler", message: `✓ Clamped past event ${event.title} to ${event.startTime} - ${event.endTime}` });
-    } else if (adjustedStart < dayStart) {
-      // Partially in the past — clamp start to dayStart
+    } else if (!currentTime && adjustedStart < dayStart) {
+      // Partially before the day start — clamp start to dayStart
       adjustedStart = dayStart;
       event.startTime = formatTime(adjustedStart);
       logs.push({ module: "Scheduler", message: `✓ Clamped start of ${event.title} to ${event.startTime}` });
@@ -906,7 +1033,7 @@ export function scheduleDay(
         locked: false,
         recoveryReason: recovery.reason,
       });
-      placedBlocks.push({ start: recoveryStart, end: recoveryEnd });
+      placedBlocks.push({ start: recoveryStart, end: recoveryEnd, rest: true });
       logs.push({
         module: "Scheduler",
         message: `✓ ${recovery.kind} ${formatTime(recoveryStart)} - ${formatTime(recoveryEnd)} after ${event.title}`,
@@ -915,6 +1042,8 @@ export function scheduleDay(
 
     logs.push({ module: "Scheduler", message: `✓ Scheduled ${event.title} ${event.startTime} - ${event.endTime}` });
   }
+
+  splitAroundNestedFixed(commitments, logs);
 
   // Rebuild occupied/free after clamping past fixed events
   occupied.length = 0;
@@ -942,12 +1071,7 @@ export function scheduleDay(
       const candidates = generateCandidateSlots(sessionTask, freeWindows, occupied, commitments, placedBlocks, protectedMealBlocks);
 
       if (candidates.length === 0) {
-        const constraintDesc = sessionTask.constraints
-          .map(c => `${c.type}${c.target ? ` ${c.target}` : ""}`)
-          .join(", ");
-        const reason = constraintDesc
-          ? `no free window satisfies constraints: ${constraintDesc}`
-          : "no free window with enough duration";
+        const reason = unscheduledReason(sessionTask, freeWindows);
         unscheduled.push({
           title: sessionTask.title,
           reason,
@@ -983,7 +1107,7 @@ export function scheduleDay(
       if (session.breakAfterMinutes > 0 && sessionIdx < sessions.length - 1) {
         const breakStart = best.slot.end;
         const breakEnd = breakStart + session.breakAfterMinutes / 60;
-        placedBlocks.push({ start: breakStart, end: breakEnd });
+        placedBlocks.push({ start: breakStart, end: breakEnd, rest: true });
         recoveryItems.push({
           id: `break-after-${task.title.toLowerCase().replace(/\s+/g, "-")}-${sessionIdx}`,
           kind: "break",

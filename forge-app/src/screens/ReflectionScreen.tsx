@@ -42,60 +42,57 @@ export default function ReflectionScreen() {
   const navigation = useNavigation<Nav>();
   const { todayPlan, ai } = useForge();
 
-  const [reflection, setReflection] = useState<DailyReflection | null>(null);
+  // Stats and a plain summary come from local data, so reflection always
+  // shows something. With AI configured, a richer summary replaces the text.
+  const [summaryInput] = useState<DaySummaryInput | null>(() =>
+    todayPlan
+      ? {
+          date: new Date().toISOString().split("T")[0],
+          commitments: todayPlan.commitments.map((c) => ({
+            title: c.title,
+            startTime: c.startTime,
+            endTime: c.endTime,
+            completed: c.completed,
+            outcome: c.outcome,
+          })),
+        }
+      : null
+  );
+  const [reflection, setReflection] = useState<DailyReflection | null>(() =>
+    summaryInput ? DailyReflectionEngine.buildLocal(summaryInput) : null
+  );
   const [userResponse, setUserResponse] = useState("");
   const [followUp, setFollowUp] = useState<string | null>(null);
-  const [stage, setStage] = useState<"loading" | "summary" | "input" | "followUp" | "done">("loading");
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [canGenerate] = useState(() => !!summaryInput && ai.client.isConfigured());
+  const [stage, setStage] = useState<"loading" | "summary" | "input" | "followUp" | "done">("summary");
+  const [isGenerating, setIsGenerating] = useState(canGenerate);
 
   useEffect(() => {
-    generateSummary();
-  }, []);
-
-  async function generateSummary() {
-    if (!todayPlan || !ai.client.isConfigured()) {
-      setStage("summary");
-      return;
-    }
-
-    setIsGenerating(true);
-    try {
-      const input: DaySummaryInput = {
-        date: new Date().toISOString().split("T")[0],
-        commitments: todayPlan.commitments.map((c) => ({
-          title: c.title,
-          startTime: c.startTime,
-          endTime: c.endTime,
-          completed: c.completed,
-        })),
-      };
-
-      const stats = DailyReflectionEngine.computeStats(input);
-      const aiSummary = await DailyReflectionEngine.generateSummary(input, {
-        chat: (params) => ai.client.chat(params),
+    if (!canGenerate || !summaryInput) return;
+    let cancelled = false;
+    DailyReflectionEngine.generateSummary(summaryInput, {
+      chat: (params) => ai.client.chat(params),
+    })
+      .then((aiSummary) => {
+        if (cancelled || !aiSummary) return;
+        setReflection((prev) => (prev ? { ...prev, aiSummary } : prev));
+      })
+      .catch(() => {
+        // Keep the local summary.
+      })
+      .finally(() => {
+        if (!cancelled) setIsGenerating(false);
       });
-
-      const newReflection: DailyReflection = {
-        id: `refl_${Date.now()}`,
-        date: input.date,
-        ...stats,
-        aiSummary,
-        savedAt: new Date().toISOString(),
-      };
-
-      setReflection(newReflection);
-      setStage("summary");
-    } catch {
-      setStage("summary");
-    } finally {
-      setIsGenerating(false);
-    }
-  }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSubmitResponse() {
     if (!userResponse.trim() || !reflection || !ai.client.isConfigured()) {
       if (reflection) {
-        await DailyReflectionEngine.save(reflection);
+        const trimmed = userResponse.trim();
+        await DailyReflectionEngine.save(trimmed ? { ...reflection, userResponse: trimmed } : reflection);
       }
       setStage("done");
       navigation.goBack();
@@ -168,6 +165,15 @@ export default function ReflectionScreen() {
                 <ActivityIndicator size="small" color={Colors.muted} />
                 <Text style={styles.loadingText}>looking at your day...</Text>
               </View>
+            )}
+
+            {!reflection && (
+              <>
+                <Text style={styles.summaryText}>nothing was planned today, so there's nothing to look back on yet.</Text>
+                <Pressable style={styles.doneButton} onPress={handleDone}>
+                  <Text style={styles.doneButtonText}>close</Text>
+                </Pressable>
+              </>
             )}
 
             {stage !== "loading" && reflection && (

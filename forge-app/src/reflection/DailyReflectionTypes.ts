@@ -1,3 +1,5 @@
+import type { SessionOutcome } from "../types/todayPlan";
+
 export interface DailyReflection {
   id: string;
   date: string;
@@ -21,5 +23,6 @@ export interface DaySummaryInput {
     startTime: string;
     endTime: string;
     completed: boolean;
+    outcome?: SessionOutcome;
   }[];
 }

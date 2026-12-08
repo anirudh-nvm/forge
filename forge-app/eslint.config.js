@@ -6,5 +6,11 @@ module.exports = defineConfig([
   expoConfig,
   {
     ignores: ["dist/*"],
-  }
+  },
+  {
+    // React Native renders <Text> children verbatim; this rule only matters for HTML.
+    rules: {
+      "react/no-unescaped-entities": "off",
+    },
+  },
 ]);

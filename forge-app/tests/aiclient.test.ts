@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { AIClient, createAIClient, createDefaultAIClient, GeminiProvider, OpenAIProvider } from "../src/ai/AIClient";
+import { AIClient, createAIClient, createDefaultAIClient } from "../src/ai/AIClient";
 import type { AIProvider } from "../src/ai/providers/AIProvider";
-import { extractJSON } from "../src/ai/providers/GeminiProvider";
+import { extractJSON, GeminiProvider } from "../src/ai/providers/GeminiProvider";
+import { OpenAIProvider } from "../src/ai/providers/OpenAIProvider";
 import {
   AIProviderNotConfiguredError,
   AIJSONParseError,

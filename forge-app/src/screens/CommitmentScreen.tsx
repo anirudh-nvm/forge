@@ -12,6 +12,7 @@ import FadeInView from "../components/ui/FadeInView";
 import WhyCard from "../components/experience/WhyCard";
 import { useForge } from "../context/ForgeContext";
 import { getContextForCommitment } from "../identity/IdentityEngine";
+import { isKept, outcomeLabel } from "../types/commitment";
 
 function parseTimeToMinutes(timeStr: string): number {
   const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
@@ -152,7 +153,8 @@ export default function CommitmentScreen() {
 
           <FadeInView delay={300}>
             {instances.map((instance, index) => {
-              const running = isCommitmentActive(instance.startTime, instance.endTime);
+              const resolved = outcomeLabel(instance);
+              const running = !resolved && isCommitmentActive(instance.startTime, instance.endTime);
               const reasonText = (instance.placementReasons ?? [])
                 .map((r) => r.replace(/_/g, " "))
                 .join(", ");
@@ -168,6 +170,9 @@ export default function CommitmentScreen() {
                       </Text>
                       {running && (
                         <Text style={styles.instanceRunning}>running now</Text>
+                      )}
+                      {resolved && (
+                        <Text style={styles.instanceRunning}>{resolved}</Text>
                       )}
                     </View>
                     {running ? (
@@ -204,7 +209,8 @@ export default function CommitmentScreen() {
     );
   }
 
-  const active = isCommitmentActive(commitment.startTime, commitment.endTime);
+  const resolved = outcomeLabel(commitment);
+  const active = !resolved && isCommitmentActive(commitment.startTime, commitment.endTime);
 
   if (active) {
     return (
@@ -262,7 +268,7 @@ export default function CommitmentScreen() {
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={styles.content}>
           <FadeInView delay={100}>
-            <View style={styles.circle} />
+            <View style={[styles.circle, isKept(commitment) && styles.circleKept]} />
           </FadeInView>
 
           <FadeInView delay={200}>
@@ -280,7 +286,7 @@ export default function CommitmentScreen() {
           </FadeInView>
 
           <FadeInView delay={500}>
-            <Text style={styles.note}>{note}</Text>
+            <Text style={styles.note}>{resolved ?? note}</Text>
           </FadeInView>
 
           <FadeInView delay={550}>
@@ -345,6 +351,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.muted,
     marginBottom: 20,
+  },
+  circleKept: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
   },
   title: {
     fontSize: Math.round(Typography.title * 1.1),

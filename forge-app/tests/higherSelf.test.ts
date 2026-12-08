@@ -5,7 +5,7 @@ import type { TrustScore } from "../src/types/todayPlan";
 
 function makeCtx(overrides: Partial<HigherSelfContext> = {}): HigherSelfContext {
   return {
-    trustScore: { current: 50, history: [] },
+    trustScore: { stage: "new", current: 50, history: [] },
     observations: [],
     milestones: [],
     daysSinceFirstUse: 0,
@@ -34,7 +34,7 @@ describe("HigherSelf", () => {
     it("speaks when no previous message", () => {
       const result = generateHigherSelfMessage(
         makeCtx({
-          trustScore: { current: 60, history: makeHistory(20) },
+          trustScore: { stage: "new", current: 60, history: makeHistory(20) },
         })
       );
       expect(result).not.toBeNull();
@@ -43,7 +43,7 @@ describe("HigherSelf", () => {
     it("does not speak too frequently", () => {
       const result = generateHigherSelfMessage(
         makeCtx({
-          trustScore: { current: 60, history: makeHistory(20) },
+          trustScore: { stage: "new", current: 60, history: makeHistory(20) },
           lastHigherSelfDate: "2026-08-13T10:00:00Z",
           now: new Date("2026-08-14T10:00:00Z"),
         })
@@ -54,7 +54,7 @@ describe("HigherSelf", () => {
     it("speaks after 7 days", () => {
       const result = generateHigherSelfMessage(
         makeCtx({
-          trustScore: { current: 60, history: makeHistory(20) },
+          trustScore: { stage: "new", current: 60, history: makeHistory(20) },
           lastHigherSelfDate: "2026-08-07T10:00:00Z",
           now: new Date("2026-08-14T10:00:00Z"),
         })
@@ -70,7 +70,7 @@ describe("HigherSelf", () => {
 
       const result = generateHigherSelfMessage(
         makeCtx({
-          trustScore: { current: 60, history },
+          trustScore: { stage: "new", current: 60, history },
         })
       );
 
@@ -82,7 +82,7 @@ describe("HigherSelf", () => {
     it("detects setback", () => {
       const result = generateHigherSelfMessage(
         makeCtx({
-          trustScore: {
+          trustScore: { stage: "new",
             current: 30,
             history: [
               ...makeHistory(3, "completed"),
@@ -101,7 +101,7 @@ describe("HigherSelf", () => {
     it("detects high consistency", () => {
       const result = generateHigherSelfMessage(
         makeCtx({
-          trustScore: {
+          trustScore: { stage: "new",
             current: 80,
             history: makeHistory(10),
           },
@@ -122,7 +122,7 @@ describe("HigherSelf", () => {
 
       const result = generateHigherSelfMessage(
         makeCtx({
-          trustScore: { current: 60, history },
+          trustScore: { stage: "new", current: 60, history },
         })
       );
 

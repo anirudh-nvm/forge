@@ -12,7 +12,7 @@ import type { Observation } from "../src/observation/ObservationTypes";
 
 function makeCtx(overrides: Partial<IntelligenceContext> = {}): IntelligenceContext {
   return {
-    trustScore: { current: 60, history: [] },
+    trustScore: { stage: "new", current: 60, history: [] },
     observations: [],
     memory: {
       stable: {
@@ -96,7 +96,7 @@ describe("IntelligenceBuilder", () => {
         { sessionId: "s1", outcome: "completed" as const, isProtected: true, trustChange: 6, timestamp: new Date() },
         { sessionId: "s2", outcome: "completed" as const, isProtected: true, trustChange: 6, timestamp: new Date() },
       ];
-      const result = buildTrustObservation(makeCtx({ trustScore: { current: 70, history } }));
+      const result = buildTrustObservation(makeCtx({ trustScore: { stage: "new", current: 70, history } }));
       expect(result.trajectory).toBe("improving");
     });
 
@@ -108,7 +108,7 @@ describe("IntelligenceBuilder", () => {
         trustChange: 6,
         timestamp: new Date(),
       }));
-      const result = buildTrustObservation(makeCtx({ trustScore: { current: 80, history } }));
+      const result = buildTrustObservation(makeCtx({ trustScore: { stage: "new", current: 80, history } }));
       expect(result.streakMessage).toContain("promises");
     });
   });

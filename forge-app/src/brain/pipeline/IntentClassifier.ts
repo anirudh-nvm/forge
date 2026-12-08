@@ -1,5 +1,5 @@
 import type { StructuredConstraint } from "../types";
-import { resolveEntity } from "./EntityExtractor";
+import { extractEntities, resolveEntity } from "./EntityExtractor";
 import { extractQuantity } from "./QuantityExtractor";
 import { extractTimes } from "./TimeExtractor";
 import { extractConstraints } from "./ConstraintExtractor";
@@ -44,6 +44,24 @@ function computeMealEnd(mealKey: string, startTime: string): string {
   return endM === 0 ? `${displayH}:00 ${endPeriod}` : `${displayH}:${String(endM).padStart(2, "0")} ${endPeriod}`;
 }
 
+const WRITTEN_PERIOD = /\d\s*(?:am|pm|a\.m\.|p\.m\.)\b|\b(?:noon|midnight|morning|afternoon|evening|night|tonight)\b/i;
+
+/**
+ * Unqualified hours are read as PM, which puts "breakfast at 8" and
+ * "lunch at 10" in the evening. When the user didn't write am/pm, pick
+ * the period that fits the meal.
+ */
+function mealPeriod(mealKey: string, time: string | undefined): string | undefined {
+  if (!time) return time;
+  const m = time.match(/^(\d{1,2})(:\d{2})\s*(AM|PM)$/);
+  if (!m) return time;
+  const hour = parseInt(m[1], 10);
+  const morning =
+    (mealKey === "breakfast" && hour >= 4 && hour <= 11) ||
+    (mealKey === "lunch" && hour >= 10 && hour <= 11);
+  return morning ? `${hour}${m[2]} AM` : time;
+}
+
 function hasExplicitTime(text: string): boolean {
   return /\d{1,2}\s*(?:am|pm)?\s*-\s*\d{1,2}\s*(?:am|pm)?/i.test(text)
     || /(?:from|between)\s+\d/.test(text)
@@ -52,11 +70,57 @@ function hasExplicitTime(text: string): boolean {
     || /(?:from|between)\s+\w+\s+(?:to|and|until|till)\s+\w+/i.test(text);
 }
 
+/**
+ * The activity a sentence is about. An entity that only appears as the
+ * reference point of a constraint ("decompress right after college") is
+ * not the activity — scheduling it would duplicate the reference event.
+ */
+function resolveSubject(cleaned: string, constraints: StructuredConstraint[]): string | null {
+  const targets = new Set(constraints.map(c => c.target?.toLowerCase()).filter(Boolean));
+  if (targets.size === 0) return resolveEntity(cleaned);
+  const subject = extractEntities(cleaned).find(e => !targets.has(e.normalized.toLowerCase()));
+  return subject ? subject.normalized : null;
+}
+
+const TITLE_STOP_WORDS = new Set([
+  "i", "i'll", "i'm", "im", "need", "needs", "want", "wanna", "have", "got", "gotta", "will",
+  "should", "must", "gonna", "going", "to", "do", "some", "a", "an", "the", "for", "of",
+  "about", "around", "like", "maybe", "also", "then", "and", "just", "least", "at", "or", "so",
+  "more", "less", "roughly", "approximately", "minimum", "max", "spend", "with", "me",
+]);
+
+// Phrases that place a task in time rather than name it.
+const WHEN_CLAUSE =
+  /\b(?:in the (?:morning|afternoon|evening|night)|before|after|by|until|till|tonight|today|tomorrow|this (?:morning|afternoon|evening)|every|each|later|soon|first|at night|at noon)\b.*$/i;
+
+/**
+ * Title for an activity the entity list doesn't know, such as
+ * "45 mins of guitar" -> "Guitar" or "write blog post for 90 minutes" ->
+ * "Write blog post". Returns null when nothing meaningful is left.
+ */
+export function deriveTitle(cleaned: string, quantityRaw: string): string | null {
+  const words = cleaned
+    .replace(quantityRaw, " ")
+    .replace(WHEN_CLAUSE, " ")
+    .replace(/[^a-z' ]/gi, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  while (words.length && TITLE_STOP_WORDS.has(words[0].toLowerCase())) words.shift();
+  while (words.length && TITLE_STOP_WORDS.has(words[words.length - 1].toLowerCase())) words.pop();
+  if (words.length === 0 || words.length > 4) return null;
+  const title = words.join(" ").toLowerCase();
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
 export function classifySentence(cleaned: string, original: string): ClassifiedSentence {
-  const entity = resolveEntity(cleaned);
   const times = extractTimes(cleaned);
   const quantity = extractQuantity(cleaned);
   const constraints = extractConstraints(cleaned);
+  // A stated duration is a strong sign of a task even when the activity
+  // isn't in the entity list; without this it was silently dropped.
+  const entity =
+    resolveSubject(cleaned, constraints) ??
+    (quantity?.unit === "minutes" ? deriveTitle(cleaned, quantity.raw) : null);
   const hasTime = hasExplicitTime(cleaned);
   const { daysFromNow } = detectDayExpression(cleaned);
 
@@ -71,6 +135,10 @@ export function classifySentence(cleaned: string, original: string): ClassifiedS
       Breakfast: "breakfast",
     };
     mealKey = mealMap[entity];
+    if (mealKey && !WRITTEN_PERIOD.test(cleaned)) {
+      times.startTime = mealPeriod(mealKey, times.startTime);
+      times.endTime = mealPeriod(mealKey, times.endTime);
+    }
     if (mealKey && !hasTime && !times.startTime && !times.endTime) {
       intent = "fixed_event";
       anchorTime = DEFAULT_ANCHOR_TIMES[mealKey as keyof typeof DEFAULT_ANCHOR_TIMES];

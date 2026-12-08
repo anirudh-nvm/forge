@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { extractConstraints } from "../src/brain/pipeline/ConstraintExtractor";
 import { detectDayExpression, isForToday } from "../src/brain/pipeline/TimeExpressions";
 import { preprocessConversation } from "../src/brain/Preprocessor";
+import { extractTimes } from "../src/brain/pipeline/TimeExtractor";
 
 describe("Time Expressions", () => {
   describe("day detection", () => {
@@ -89,6 +90,78 @@ describe("Time Expressions", () => {
       });
       expect(output.extractedItems.some(i => i.name === "Gym")).toBe(true);
       expect(output.deferredItems).toHaveLength(0);
+    });
+  });
+
+  describe("time ranges without am/pm", () => {
+    it("reads 'from 9 to 5' as a working day, not 9 PM to 5 PM", () => {
+      expect(extractTimes("college from 9 to 5")).toEqual({ startTime: "9:00 AM", endTime: "5:00 PM" });
+    });
+
+    it("reads a hyphenated range the same way", () => {
+      expect(extractTimes("college 10-2")).toEqual({ startTime: "10:00 AM", endTime: "2:00 PM" });
+    });
+
+    it("keeps an afternoon range in the afternoon", () => {
+      expect(extractTimes("lab from 2 to 4")).toEqual({ startTime: "2:00 PM", endTime: "4:00 PM" });
+    });
+
+    it("respects an explicit period on the start", () => {
+      expect(extractTimes("shift from 9pm to 5")).toEqual({ startTime: "9:00 PM", endTime: "5:00 PM" });
+    });
+  });
+
+  describe("minutes and 24-hour times", () => {
+    it("keeps minutes in a range", () => {
+      expect(extractTimes("college from 9:30 to 4:45")).toEqual({ startTime: "9:30 AM", endTime: "4:45 PM" });
+    });
+
+    it("keeps minutes with an explicit period", () => {
+      expect(extractTimes("gym at 6:15am")).toEqual({ startTime: "6:15 AM" });
+    });
+
+    it("keeps minutes on until/around", () => {
+      expect(extractTimes("work until 5:30")).toEqual({ endTime: "5:30 PM" });
+      expect(extractTimes("done around 7:45")).toEqual({ endTime: "7:45 PM", approximate: true });
+    });
+
+    it("compares minutes when inferring AM for a range start", () => {
+      // 11:30 PM is still before 11:45 PM, so the start stays PM
+      expect(extractTimes("from 11:30 to 11:45")).toEqual({ startTime: "11:30 PM", endTime: "11:45 PM" });
+    });
+
+    it("converts 24-hour input instead of mislabelling it", () => {
+      expect(extractTimes("lab from 14:00 to 17:30")).toEqual({ startTime: "2:00 PM", endTime: "5:30 PM" });
+    });
+
+    it("schedules a minute-precise fixed event end to end", async () => {
+      const { output } = preprocessConversation({
+        conversation: "college from 9:30 to 4:45.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T08:00:00"),
+      });
+      const college = output.extractedItems.find(i => i.name === "College");
+      expect(college).toMatchObject({ startTime: "9:30 AM", endTime: "4:45 PM" });
+    });
+  });
+
+  describe("constraint reference points", () => {
+    it("does not turn 'after college' into a second College task", () => {
+      const { output } = preprocessConversation({
+        conversation: "college from 9 to 5. i want to decompress right after college.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T09:00:00"),
+      });
+      expect(output.extractedItems.filter(i => i.name === "College")).toHaveLength(1);
+    });
+
+    it("still finds the activity when it names a reference point", () => {
+      const { output } = preprocessConversation({
+        conversation: "dsa after lunch.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T09:00:00"),
+      });
+      expect(output.extractedItems.map(i => i.name)).toEqual(["DSA Practice"]);
     });
   });
 });
