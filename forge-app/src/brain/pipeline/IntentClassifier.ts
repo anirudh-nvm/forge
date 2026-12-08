@@ -64,11 +64,45 @@ function resolveSubject(cleaned: string, constraints: StructuredConstraint[]): s
   return subject ? subject.normalized : null;
 }
 
+const TITLE_STOP_WORDS = new Set([
+  "i", "i'll", "i'm", "im", "need", "needs", "want", "wanna", "have", "got", "gotta", "will",
+  "should", "must", "gonna", "going", "to", "do", "some", "a", "an", "the", "for", "of",
+  "about", "around", "like", "maybe", "also", "then", "and", "just", "least", "at", "or", "so",
+  "more", "less", "roughly", "approximately", "minimum", "max", "spend", "with", "me",
+]);
+
+// Phrases that place a task in time rather than name it.
+const WHEN_CLAUSE =
+  /\b(?:in the (?:morning|afternoon|evening|night)|before|after|by|until|till|tonight|today|tomorrow|this (?:morning|afternoon|evening)|every|each|later|soon|first|at night|at noon)\b.*$/i;
+
+/**
+ * Title for an activity the entity list doesn't know, such as
+ * "45 mins of guitar" -> "Guitar" or "write blog post for 90 minutes" ->
+ * "Write blog post". Returns null when nothing meaningful is left.
+ */
+export function deriveTitle(cleaned: string, quantityRaw: string): string | null {
+  const words = cleaned
+    .replace(quantityRaw, " ")
+    .replace(WHEN_CLAUSE, " ")
+    .replace(/[^a-z' ]/gi, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  while (words.length && TITLE_STOP_WORDS.has(words[0].toLowerCase())) words.shift();
+  while (words.length && TITLE_STOP_WORDS.has(words[words.length - 1].toLowerCase())) words.pop();
+  if (words.length === 0 || words.length > 4) return null;
+  const title = words.join(" ").toLowerCase();
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
 export function classifySentence(cleaned: string, original: string): ClassifiedSentence {
   const times = extractTimes(cleaned);
   const quantity = extractQuantity(cleaned);
   const constraints = extractConstraints(cleaned);
-  const entity = resolveSubject(cleaned, constraints);
+  // A stated duration is a strong sign of a task even when the activity
+  // isn't in the entity list; without this it was silently dropped.
+  const entity =
+    resolveSubject(cleaned, constraints) ??
+    (quantity?.unit === "minutes" ? deriveTitle(cleaned, quantity.raw) : null);
   const hasTime = hasExplicitTime(cleaned);
   const { daysFromNow } = detectDayExpression(cleaned);
 

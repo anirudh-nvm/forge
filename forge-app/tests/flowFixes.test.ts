@@ -4,7 +4,10 @@ import { scheduleDay } from "../src/brain/Scheduler";
 import { generatePlan } from "../src/brain/Brain";
 import { extractTimes } from "../src/brain/pipeline/TimeExtractor";
 import { extractQuantity } from "../src/brain/pipeline/QuantityExtractor";
+import { classifySentence } from "../src/brain/pipeline/IntentClassifier";
+import { splitSentences } from "../src/brain/pipeline/SentenceSplitter";
 import { generateLiveBrief } from "../src/day/LiveBriefEngine";
+import { timeToMinutes } from "../src/day/DayStateEngine";
 import { DailyReflectionEngine } from "../src/reflection/DailyReflectionEngine";
 import { isKept, outcomeLabel, type Commitment } from "../src/types/commitment";
 import type { TodayPlan } from "../src/types/todayPlan";
@@ -219,5 +222,96 @@ describe("answered commitments", () => {
 
   it("treats plans saved before outcomes existed as kept", () => {
     expect(outcomeLabel({ completed: true })).toBe("you kept this promise.");
+  });
+});
+
+// Found by replaying whole days through the planner at set times.
+
+describe("activities the entity list doesn't know", () => {
+  it.each([
+    ["45 mins of guitar", "Guitar", 45],
+    ["write blog post for 90 minutes", "Write blog post", 90],
+    ["i need to practice violin for 30 min in the evening", "Practice violin", 30],
+  ])("keeps %s as a task", (text, title, minutes) => {
+    const c = classifySentence(text, text);
+    expect(c.intent).toBe("task");
+    expect(c.entity).toBe(title);
+    expect(c.quantity).toBe(minutes);
+  });
+
+  it.each(["2 hours", "for like 20 minutes or so", "how are you"])("still ignores %s", (text) => {
+    expect(classifySentence(text, text).intent).toBe("ignore");
+  });
+
+  it("schedules them instead of dropping them", async () => {
+    const out = await generatePlan({
+      conversation: "office 10 to 6, 45 mins of guitar, write blog post for 90 minutes",
+      priorities: [],
+      currentTime: at(6, 30),
+    });
+    const titles = out.todayPlan.commitments.map((c) => c.title);
+    expect(titles).toEqual(expect.arrayContaining(["Office", "Guitar", "Write blog post"]));
+    const guitar = out.todayPlan.commitments.find((c) => c.title === "Guitar")!;
+    expect(timeToMinutes(guitar.endTime) - timeToMinutes(guitar.startTime)).toBe(45);
+  });
+});
+
+describe("tasks placed relative to another activity", () => {
+  it("does not split off the reference activity", () => {
+    expect(splitSentences("groceries after work")).toEqual(["groceries after work"]);
+    expect(splitSentences("gym before my meeting")).toEqual(["gym before my meeting"]);
+  });
+
+  it("keeps the first activity when a sentence names two", () => {
+    expect(splitSentences("groceries at 5 gym at 7")).toEqual(["groceries at 5", "gym at 7"]);
+  });
+
+  it("plans groceries after work, not an extra office block", async () => {
+    const out = await generatePlan({
+      conversation: "office 9 to 5, groceries after work",
+      priorities: [],
+      currentTime: at(6, 30),
+    });
+    const titles = out.todayPlan.commitments.map((c) => c.title);
+    expect(titles.filter((t) => t === "Office")).toHaveLength(1);
+    const groceries = out.todayPlan.commitments.find((c) => c.title === "Groceries");
+    expect(timeToMinutes(groceries!.startTime)).toBeGreaterThanOrEqual(17 * 60);
+  });
+});
+
+describe("live brief wording", () => {
+  const plan = {
+    commitments: [commitment({ id: "a", title: "Office", startTime: "10:00 AM", endTime: "6:00 PM", completed: false })],
+    timeline: [],
+    summary: [],
+  } as unknown as TodayPlan;
+
+  it("greets by time of day and uses the user's name", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(12));
+    const brief = generateLiveBrief(
+      { phase: "before_day", nextCommitment: { id: "a", title: "Office", startTime: "10:00 AM", endTime: "6:00 PM" } } as never,
+      plan,
+      "supportive",
+      "anirudh"
+    );
+    expect(brief.headline).toBe("good afternoon, anirudh.");
+    vi.useRealTimers();
+  });
+
+  it("shows long sessions in hours", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(12));
+    const brief = generateLiveBrief(
+      { phase: "active_commitment", currentCommitment: { id: "a", title: "Office", startTime: "10:00 AM", endTime: "6:00 PM" } } as never,
+      plan
+    );
+    expect(brief.subheadline).toBe("6 hours remaining.");
+    vi.setSystemTime(at(12, 35));
+    expect(generateLiveBrief(
+      { phase: "active_commitment", currentCommitment: { id: "a", title: "Office", startTime: "10:00 AM", endTime: "6:00 PM" } } as never,
+      plan
+    ).subheadline).toBe("5h 25m remaining.");
+    vi.useRealTimers();
   });
 });
