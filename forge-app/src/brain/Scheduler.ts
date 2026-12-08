@@ -731,10 +731,15 @@ function assertNoOverlap(plan: TodayPlan): void {
 function assertFixedEventsProtected(plan: TodayPlan, events: FixedEvent[]): void {
   for (const event of events) {
     if (!event.startTime || !event.endTime) continue;
-    const found = plan.commitments.find(c => c.title === event.title && c.locked);
-    if (!found) {
+    // A block split around a nested event is kept as several pieces.
+    const pieces = plan.commitments.filter(c => c.title === event.title && c.locked);
+    if (pieces.length === 0) {
       throw new SchedulerError(`Fixed event "${event.title}" not preserved in plan`);
     }
+    const found = {
+      startTime: pieces.find(c => c.startTime === event.startTime)?.startTime ?? pieces[0].startTime,
+      endTime: pieces.find(c => c.endTime === event.endTime)?.endTime ?? pieces[pieces.length - 1].endTime,
+    };
     if (found.startTime !== event.startTime || found.endTime !== event.endTime) {
       throw new SchedulerError(
         `Fixed event "${event.title}" time changed: ` +
@@ -832,6 +837,54 @@ function formatMinutes(minutes: number): string {
 }
 
 // ── Main scheduler ──────────────────────────────────────────────
+
+/**
+ * "office 10 to 6, lunch at 1": the user means a lunch break inside the
+ * workday, not two things at once. Split the longer fixed block around a
+ * shorter one that sits entirely inside it (Office 10–1, Lunch 1–2,
+ * Office 2–6). Partial overlaps are left alone and still reported.
+ */
+function splitAroundNestedFixed(commitments: Commitment[], logs: LogEntry[]): void {
+  const MIN_PIECE_HOURS = 0.25;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const outer of commitments) {
+      if (!outer.locked) continue;
+      const os = parseTime(outer.startTime);
+      const oe = parseTime(outer.endTime);
+      if (oe <= os) continue; // overnight
+      const inner = commitments.find((c) => {
+        if (c === outer || !c.locked) return false;
+        const is = parseTime(c.startTime);
+        const ie = parseTime(c.endTime);
+        return ie > is && is >= os && ie <= oe && ie - is < oe - os;
+      });
+      if (!inner) continue;
+
+      const is = parseTime(inner.startTime);
+      const ie = parseTime(inner.endTime);
+      const pieces: Commitment[] = [];
+      if (is - os >= MIN_PIECE_HOURS) {
+        pieces.push({ ...outer, endTime: inner.startTime });
+      }
+      if (oe - ie >= MIN_PIECE_HOURS) {
+        pieces.push({
+          ...outer,
+          id: makeCommitmentId(outer.title, [...commitments, ...pieces]),
+          startTime: inner.endTime,
+        });
+      }
+      commitments.splice(commitments.indexOf(outer), 1, ...pieces);
+      logs.push({
+        module: "Scheduler",
+        message: `✓ Split ${outer.title} ${outer.startTime} - ${outer.endTime} around ${inner.title} ${inner.startTime} - ${inner.endTime}`,
+      });
+      changed = true;
+      break;
+    }
+  }
+}
 
 export function scheduleDay(
   fixedEvents: FixedEvent[],
@@ -989,6 +1042,8 @@ export function scheduleDay(
 
     logs.push({ module: "Scheduler", message: `✓ Scheduled ${event.title} ${event.startTime} - ${event.endTime}` });
   }
+
+  splitAroundNestedFixed(commitments, logs);
 
   // Rebuild occupied/free after clamping past fixed events
   occupied.length = 0;

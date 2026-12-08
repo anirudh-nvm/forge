@@ -315,3 +315,54 @@ describe("live brief wording", () => {
     vi.useRealTimers();
   });
 });
+
+describe("fixed events inside a longer block", () => {
+  const span = (c: { title: string; startTime: string; endTime: string }) => [c.title, c.startTime, c.endTime];
+
+  it("splits the office block around lunch", () => {
+    const { plan } = scheduleDay(
+      [fixed("Office", "10:00 AM", "6:00 PM"), fixed("Lunch", "1:00 PM", "2:00 PM")],
+      [], [], [], at(6, 30)
+    );
+    expect(plan.commitments.map(span)).toEqual([
+      ["Office", "10:00 AM", "1:00 PM"],
+      ["Lunch", "1:00 PM", "2:00 PM"],
+      ["Office", "2:00 PM", "6:00 PM"],
+    ]);
+    expect(new Set(plan.commitments.map((c) => c.id)).size).toBe(3);
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it("splits around several nested events", () => {
+    const { plan } = scheduleDay(
+      [fixed("College", "9:00 AM", "5:00 PM"), fixed("Meeting", "11:00 AM", "12:00 PM"), fixed("Lunch", "1:00 PM", "2:00 PM")],
+      [], [], [], at(6, 30)
+    );
+    expect(plan.commitments.map(span)).toEqual([
+      ["College", "9:00 AM", "11:00 AM"],
+      ["Meeting", "11:00 AM", "12:00 PM"],
+      ["College", "12:00 PM", "1:00 PM"],
+      ["Lunch", "1:00 PM", "2:00 PM"],
+      ["College", "2:00 PM", "5:00 PM"],
+    ]);
+  });
+
+  it("does not leave a tiny piece at the edge", () => {
+    const { plan } = scheduleDay(
+      [fixed("Office", "10:00 AM", "6:00 PM"), fixed("Lunch", "10:00 AM", "11:00 AM")],
+      [], [], [], at(6, 30)
+    );
+    expect(plan.commitments.map(span)).toEqual([
+      ["Lunch", "10:00 AM", "11:00 AM"],
+      ["Office", "11:00 AM", "6:00 PM"],
+    ]);
+  });
+
+  it("still reports a partial overlap", () => {
+    const { plan } = scheduleDay(
+      [fixed("Office", "10:00 AM", "6:00 PM"), fixed("Meeting", "5:30 PM", "6:30 PM")],
+      [], [], [], at(6, 30)
+    );
+    expect(plan.warnings.join(" ")).toMatch(/Office overlaps Meeting/);
+  });
+});
