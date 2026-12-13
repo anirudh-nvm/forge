@@ -430,6 +430,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
       const session: Session = {
         id: commitment.id,
         title: commitment.title,
+        label: commitment.label,
         scheduledStart: commitment.startTime,
         scheduledEnd: commitment.endTime,
         status: "scheduled",

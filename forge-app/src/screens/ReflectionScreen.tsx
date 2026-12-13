@@ -24,6 +24,7 @@ import { useForge } from "../context/ForgeContext";
 import { DailyReflectionEngine } from "../reflection/DailyReflectionEngine";
 import type { DailyReflection } from "../reflection/DailyReflectionTypes";
 import type { DaySummaryInput } from "../reflection/DailyReflectionTypes";
+import { displayTitle } from "../types/commitment";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Reflection">;
 
@@ -49,7 +50,7 @@ export default function ReflectionScreen() {
       ? {
           date: new Date().toISOString().split("T")[0],
           commitments: todayPlan.commitments.map((c) => ({
-            title: c.title,
+            title: displayTitle(c),
             startTime: c.startTime,
             endTime: c.endTime,
             completed: c.completed,

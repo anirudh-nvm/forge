@@ -20,7 +20,10 @@ export type PlacementReason =
 
 export type Commitment = {
   id: string;
+  /** Canonical name used for scheduling and matching ("Study", "Call Parents"). */
   title: string;
+  /** The user's own words for it ("Call mom", "Study physics"), shown instead of the title. */
+  label?: string;
   startTime: string;
   endTime: string;
   completed: boolean;
@@ -57,4 +60,9 @@ export function outcomeLabel(c: Pick<Commitment, "completed" | "outcome">): stri
     default:
       return "you kept this promise.";
   }
+}
+
+/** What to show the user: their own words when we kept them, else the title. */
+export function displayTitle(c: { title: string; label?: string }): string {
+  return c.label?.trim() || c.title;
 }

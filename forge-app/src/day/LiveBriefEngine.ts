@@ -2,7 +2,7 @@ import type { DayState, CommitmentRef, RecoveryRef } from "./DayStateTypes";
 import type { TodayPlan } from "../types/todayPlan";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import { timeToMinutes } from "./DayStateEngine";
-import { isKept } from "../types/commitment";
+import { displayTitle, isKept } from "../types/commitment";
 
 export interface LiveBrief {
   headline: string;
@@ -60,7 +60,7 @@ export function generateLiveBrief(
       if (next) {
         return {
           headline: `${hello}, ${name}.`,
-          subheadline: `first up: ${next.title} at ${next.startTime}`,
+          subheadline: `first up: ${displayTitle(next)} at ${next.startTime}`,
         };
       }
       return {
@@ -72,7 +72,7 @@ export function generateLiveBrief(
     case "before_commitment": {
       const next = state.nextCommitment!;
       const mins = state.timeUntilNext ?? 0;
-      return getReminderLines(personality, next.title, mins);
+      return getReminderLines(personality, displayTitle(next), mins);
     }
 
     case "recovery": {
@@ -82,7 +82,7 @@ export function generateLiveBrief(
       if (next) {
         return {
           headline: "welcome back.",
-          subheadline: `take ${mins} minute${mins !== 1 ? "s" : ""} before ${next.title}.`,
+          subheadline: `take ${mins} minute${mins !== 1 ? "s" : ""} before ${displayTitle(next)}.`,
         };
       }
       return {
@@ -97,7 +97,7 @@ export function generateLiveBrief(
       const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
       const remaining = Math.max(0, endMins - nowMins);
       return {
-        headline: `you're in ${current.title}.`,
+        headline: `you're in ${displayTitle(current)}.`,
         subheadline: formatRemaining(remaining),
       };
     }
@@ -107,7 +107,7 @@ export function generateLiveBrief(
       if (next) {
         return {
           headline: "nice work.",
-          subheadline: `next up: ${next.title} at ${next.startTime}`,
+          subheadline: `next up: ${displayTitle(next)} at ${next.startTime}`,
         };
       }
       return {

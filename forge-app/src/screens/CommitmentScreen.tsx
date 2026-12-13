@@ -12,7 +12,7 @@ import FadeInView from "../components/ui/FadeInView";
 import WhyCard from "../components/experience/WhyCard";
 import { useForge } from "../context/ForgeContext";
 import { getContextForCommitment } from "../identity/IdentityEngine";
-import { isKept, outcomeLabel } from "../types/commitment";
+import { displayTitle, isKept, outcomeLabel } from "../types/commitment";
 
 function parseTimeToMinutes(timeStr: string): number {
   const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
@@ -142,7 +142,7 @@ export default function CommitmentScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.content}>
           <FadeInView delay={100}>
-            <Text style={styles.title}>{commitment.title}</Text>
+            <Text style={styles.title}>{displayTitle(commitment)}</Text>
           </FadeInView>
 
           <FadeInView delay={200}>
@@ -221,7 +221,7 @@ export default function CommitmentScreen() {
           </FadeInView>
 
           <FadeInView delay={400}>
-            <Text style={styles.activeTitle}>{commitment.title}</Text>
+            <Text style={styles.activeTitle}>{displayTitle(commitment)}</Text>
           </FadeInView>
 
           <FadeInView delay={600}>
@@ -272,7 +272,7 @@ export default function CommitmentScreen() {
           </FadeInView>
 
           <FadeInView delay={200}>
-            <Text style={styles.title}>{commitment.title}</Text>
+            <Text style={styles.title}>{displayTitle(commitment)}</Text>
           </FadeInView>
 
           <FadeInView delay={300}>

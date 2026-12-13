@@ -31,6 +31,7 @@ export type SessionOutcome = "completed" | "mostlyCompleted" | "notCompleted" | 
 export type Session = {
   id: string;
   title: string;
+  label?: string;
   scheduledStart: string;
   scheduledEnd: string;
   actualStart?: string;

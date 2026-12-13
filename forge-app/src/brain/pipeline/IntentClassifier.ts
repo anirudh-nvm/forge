@@ -1,5 +1,5 @@
 import type { StructuredConstraint } from "../types";
-import { extractEntities, resolveEntity } from "./EntityExtractor";
+import { extractEntities, type EntityMatch } from "./EntityExtractor";
 import { extractQuantity } from "./QuantityExtractor";
 import { extractTimes } from "./TimeExtractor";
 import { extractConstraints } from "./ConstraintExtractor";
@@ -13,6 +13,8 @@ export interface ClassifiedSentence {
   cleaned: string;
   intent: IntentType;
   entity: string | null;
+  /** The user's own words for the entity, when they say more than its canonical name. */
+  label?: string;
   startTime?: string;
   endTime?: string;
   approximate?: boolean;
@@ -75,11 +77,9 @@ function hasExplicitTime(text: string): boolean {
  * reference point of a constraint ("decompress right after college") is
  * not the activity — scheduling it would duplicate the reference event.
  */
-function resolveSubject(cleaned: string, constraints: StructuredConstraint[]): string | null {
+function resolveSubject(cleaned: string, constraints: StructuredConstraint[]): EntityMatch | null {
   const targets = new Set(constraints.map(c => c.target?.toLowerCase()).filter(Boolean));
-  if (targets.size === 0) return resolveEntity(cleaned);
-  const subject = extractEntities(cleaned).find(e => !targets.has(e.normalized.toLowerCase()));
-  return subject ? subject.normalized : null;
+  return extractEntities(cleaned).find(e => !targets.has(e.normalized.toLowerCase())) ?? null;
 }
 
 const TITLE_STOP_WORDS = new Set([
@@ -112,15 +112,54 @@ export function deriveTitle(cleaned: string, quantityRaw: string): string | null
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
+// Words that end a label: they place or qualify the activity rather than name it.
+const LABEL_STOP = new Set([
+  ...TITLE_STOP_WORDS, "from", "to", "till", "until", "by", "before", "after", "in", "on",
+  "into", "during", "then", "but", "every", "each", "today", "tonight", "tomorrow", "morning",
+  "afternoon", "evening", "night", "noon", "am", "pm", "hour", "hours", "hr", "hrs", "min",
+  "mins", "minute", "minutes", "while", "when", "if", "because", "is", "are", "was", "be",
+  "it", "this", "that", "my", "again", "first", "later", "quickly", "now",
+]);
+
+/**
+ * The user's own words for a matched entity: "call mom" (-> Call Parents),
+ * "study physics" (-> Study), "netflix" (-> Movie). The match is extended by
+ * up to two following words that name the subject ("physics", "chapter").
+ * Returns undefined when the words add nothing to the canonical name.
+ */
+const NUMBERED = /^(?:chapter|chapters|ch|unit|lesson|lecture|module|part|section|week|problem|set)$/;
+
+export function deriveLabel(cleaned: string, match: EntityMatch): string | undefined {
+  const rest = cleaned.slice(match.end).match(/^(?:\s+[a-z0-9][a-z0-9'-]*){0,3}/i)?.[0] ?? "";
+  const extra: string[] = [];
+  for (const w of rest.trim().split(/\s+/).filter(Boolean)) {
+    const lw = w.toLowerCase();
+    // A number only belongs to the name after a word like "chapter 4".
+    if (/^\d+$/.test(lw)) {
+      if (NUMBERED.test(extra[extra.length - 1] ?? "")) { extra.push(lw); continue; }
+      break;
+    }
+    if (extra.length >= 2 || LABEL_STOP.has(lw) || extractEntities(lw).length > 0) break;
+    extra.push(lw);
+  }
+  // A lone keyword ("read", "dsa", "netflix") says nothing the canonical name doesn't.
+  if (extra.length === 0 && !/\s/.test(match.original.trim())) return undefined;
+  const phrase = [match.original.toLowerCase(), ...extra].join(" ").replace(/\s+/g, " ").trim();
+  if (!phrase || phrase === match.normalized.toLowerCase()) return undefined;
+  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+}
+
 export function classifySentence(cleaned: string, original: string): ClassifiedSentence {
   const times = extractTimes(cleaned);
   const quantity = extractQuantity(cleaned);
   const constraints = extractConstraints(cleaned);
   // A stated duration is a strong sign of a task even when the activity
   // isn't in the entity list; without this it was silently dropped.
+  const subject = resolveSubject(cleaned, constraints);
   const entity =
-    resolveSubject(cleaned, constraints) ??
+    subject?.normalized ??
     (quantity?.unit === "minutes" ? deriveTitle(cleaned, quantity.raw) : null);
+  const label = subject ? deriveLabel(cleaned, subject) : undefined;
   const hasTime = hasExplicitTime(cleaned);
   const { daysFromNow } = detectDayExpression(cleaned);
 
@@ -154,6 +193,7 @@ export function classifySentence(cleaned: string, original: string): ClassifiedS
     cleaned,
     intent,
     entity,
+    label,
     startTime: times.startTime || anchorTime,
     endTime: times.endTime || (mealKey && anchorTime ? computeMealEnd(mealKey, anchorTime) : undefined),
     approximate: times.approximate,

@@ -12,6 +12,7 @@ export type DayPhase =
 export interface CommitmentRef {
   id: string;
   title: string;
+  label?: string;
   startTime: string;
   endTime: string;
   locked: boolean;

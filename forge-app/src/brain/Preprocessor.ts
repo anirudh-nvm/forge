@@ -14,10 +14,14 @@ function formatHour(h: number): string {
   return `${display}:00 ${period}`;
 }
 
+const FALLBACK_EVENT_MINUTES = 60;
+
 function applyDefaults(name: string, startTime: string, endTime: string): { startTime: string; endTime: string } {
   if (startTime && endTime) return { startTime, endTime };
 
-  const defaults = getDefaults(name);
+  // Without a known default length, a start time alone ("call mom at 6pm")
+  // used to leave no end time and the event was silently dropped.
+  const defaults = getDefaults(name) ?? (startTime ? { defaultStartHour: 9, defaultDurationMinutes: FALLBACK_EVENT_MINUTES } : null);
   if (!defaults) return { startTime, endTime };
 
   if (!startTime && endTime) {
@@ -67,6 +71,7 @@ export function preprocessConversation(input: BrainInput): {
       const item: ExtractedItem = {
         type: "fixed_event",
         name: classified.entity,
+        label: classified.label,
         startTime: times.startTime,
         endTime: times.endTime,
         confidence: 0.95,
@@ -80,6 +85,7 @@ export function preprocessConversation(input: BrainInput): {
       const item: ExtractedItem = {
         type: "task",
         name: classified.entity,
+        label: classified.label,
         quantity: classified.quantity,
         unit: classified.unit,
         constraints: classified.constraints,
