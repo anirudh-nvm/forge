@@ -97,7 +97,7 @@
     { "id": "p093", "input": "i need a lighter day", "expect": { "type": "energy" } },
     { "id": "p094", "input": "add a water break reminder", "expect": { "type": "add_commitment" } },
     { "id": "p095", "input": "start gym later today", "expect": { "type": "move_commitment", "target": "Gym" } },
-    { "id": "p096", "input": "cancel that block", "expect": { "type": "ambiguous" } },
+    { "id": "p096", "input": "cancel that block", "expect": { "status": "ambiguous" } },
     { "id": "p097", "input": "push it all to the evening", "expect": { "type": "move_commitment", "target": "all" } },
     { "id": "p098", "input": "add stretching 5 min", "expect": { "type": "add_commitment" } },
     { "id": "p099", "input": "remove my last commitment", "expect": { "type": "general_conversation" } },

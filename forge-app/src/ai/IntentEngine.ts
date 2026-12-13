@@ -45,6 +45,28 @@ const DURATION_WORDS =
 const DURATION_AMOUNT =
   /\b(?:an?|one)\s+hour\b|\b(\d+)\s*(?:hours?|hrs?)\b|\b(?:an?|one)\s+minute\b|\b(\d+)\s*(?:minutes?|mins?)\b/i;
 
+/** "gym to be 60 min", "make dsa last 2 hours" — an absolute new length. */
+const ABSOLUTE_DURATION =
+  /\b(?:be|last|take|make it|run)\s+(?:(an?|one)\s+hour|(\d+)\s*(?:hours?|hrs?)|(\d+)\s*(?:minutes?|mins?))\b/i;
+
+/** "double workout time", "halve reading". */
+const SCALE_WORDS = /\b(double|twice|triple|half|halve)\b/i;
+
+/** "leave college early", "finish work an hour early". */
+const END_EARLY = /\b(leave|finish|end|wrap up|get out(?: of)?|done with)\b.*\bearl(?:y|ier)\b/i;
+
+/** A clock time with minutes and no "at"/"from", e.g. "does 6:30 work for gym". */
+const BARE_CLOCK_TIME = /\b(\d{1,2}:\d{2}\s*(?:am|pm)?)(?=\s|$|\?)/i;
+
+/** "start gym later", "begin dsa earlier". */
+const START_SHIFT = /\b(start|begin)\b.*\b(later|earlier)\b/i;
+
+function amountToMinutes(match: RegExpMatchArray): number {
+  if (match[1] && /^\d+$/.test(match[1])) return parseInt(match[1], 10) * 60;
+  if (match[2]) return parseInt(match[2], 10);
+  return 60;
+}
+
 function commitmentKeywords(title: string): string[] {
   return title.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1);
 }
@@ -109,24 +131,57 @@ function detectModify(plan: TodayPlan, input: string): Intent | null {
   if (times.startTime) changes.startTime = times.startTime;
   if (times.endTime) changes.endTime = times.endTime;
 
+  const currentDuration = toMinutes(target.endTime) - toMinutes(target.startTime);
+  // Set when we filled in a detail the user didn't state, so Forge asks first.
+  let guessed = false;
+
   const durationMatch = input.match(DURATION_WORDS);
-  if (durationMatch) {
+  const absolute = input.match(ABSOLUTE_DURATION);
+  const scale = input.match(SCALE_WORDS);
+  const endEarly = !times.endTime && END_EARLY.test(input);
+
+  if (absolute) {
+    changes.durationMinutes = absolute[2]
+      ? parseInt(absolute[2], 10) * 60
+      : absolute[3]
+        ? parseInt(absolute[3], 10)
+        : 60;
+  } else if (durationMatch) {
     const longer = !/\b(shorter|cut short|less time|make it shorter)\b/i.test(input);
     const amountMatch = input.match(DURATION_AMOUNT);
-    let delta = 60;
-    if (amountMatch) {
-      if (amountMatch[1]) delta = parseInt(amountMatch[1], 10) * 60;
-      else if (amountMatch[2]) delta = parseInt(amountMatch[2], 10);
-      else delta = 60;
-    }
-    const currentDuration =
-      toMinutes(target.endTime) - toMinutes(target.startTime);
+    const delta = amountMatch ? amountToMinutes(amountMatch) : 60;
     changes.durationMinutes = longer ? currentDuration + delta : Math.max(30, currentDuration - delta);
+  } else if (scale) {
+    const word = scale[1].toLowerCase();
+    const factor = word === "triple" ? 3 : word === "half" || word === "halve" ? 0.5 : 2;
+    changes.durationMinutes = Math.max(30, Math.round(currentDuration * factor));
+  } else if (endEarly) {
+    const amountMatch = input.match(DURATION_AMOUNT);
+    guessed = !amountMatch;
+    const delta = amountMatch ? amountToMinutes(amountMatch) : 60;
+    changes.durationMinutes = Math.max(30, currentDuration - delta);
+  }
+
+  // Explicit move verbs ("move gym to 7:30") are handled by detectMove.
+  if (!changes.startTime && !changes.endTime && changes.durationMinutes === undefined && !MOVE_SHORT.test(input)) {
+    const clock = input.match(BARE_CLOCK_TIME);
+    if (clock) {
+      const at = extractTimes(`at ${clock[1]}`);
+      if (at.startTime) {
+        changes.startTime = at.startTime;
+        // "does 6:30 work for gym" is a proposal, not an instruction.
+        guessed = /\?|\b(does|would|could|can|how about|what about)\b/i.test(input);
+      }
+    }
   }
 
   if (Object.keys(changes).length === 0) return null;
 
-  const confidence = MODIFY_END_WORDS.test(input) || durationMatch ? 0.97 : 0.85;
+  const confidence = guessed
+    ? 0.7
+    : MODIFY_END_WORDS.test(input) || durationMatch || absolute || scale || endEarly
+      ? 0.97
+      : 0.85;
 
   return {
     type: "modify_commitment",
@@ -137,9 +192,13 @@ function detectModify(plan: TodayPlan, input: string): Intent | null {
 }
 
 function detectMove(plan: TodayPlan, input: string): Intent | null {
-  if (!MOVE_SHORT.test(input)) return null;
+  const startShift = input.match(START_SHIFT);
+  if (!MOVE_SHORT.test(input) && !startShift) return null;
 
-  const allTarget = /\b(everything|all of it|all|it all|the whole day|the day)\b/i.test(input);
+  // "start X later" only moves a named commitment; "start the day later" is
+  // conversation, not an instruction to shift the whole plan.
+  const allTarget =
+    MOVE_SHORT.test(input) && /\b(everything|all of it|all|it all|the whole day|the day)\b/i.test(input);
   const target = findCommitment(plan, input);
 
   if (allTarget) {
@@ -224,12 +283,32 @@ if (MOVE_LATER_WORDS.test(input) || DELAY_WORDS.test(input)) {
       };
     }
 
+    if (startShift) {
+      return {
+        type: "move_commitment",
+        target: target.title,
+        direction: startShift[2].toLowerCase() === "earlier" ? "earlier" : "later",
+        confidence: 0.9,
+      };
+    }
+
     if (/\b(reschedule)\b/i.test(input)) {
       return {
         type: "move_commitment",
         target: target.title,
         direction: "later",
         confidence: 0.8,
+      };
+    }
+
+    // "can we shift lunch": a move with no direction. Guess later, but
+    // below the apply threshold so Forge confirms before changing anything.
+    if (MOVE_SHORT.test(input)) {
+      return {
+        type: "move_commitment",
+        target: target.title,
+        direction: "later",
+        confidence: 0.7,
       };
     }
 
@@ -264,18 +343,28 @@ function detectAdd(plan: TodayPlan, input: string): Intent | null {
     }
   }
 
+  // "add a 15 min break at noon": an optional length may sit before the title.
   const generic = input.match(
-    /\b(?:add|include|insert|schedule|add a|add an)\s+(?:a\s+|an\s+)?([a-z][a-z\s'-]{1,24}?)(?=\s+(?:at|for|after|before|during|from|around|in|on)\b|\s+\d|$)/i
+    /\b(?:add|include|insert|schedule|add a|add an)\s+(?:a\s+|an\s+)?(?:(\d+)\s*(min|mins|minutes|hr|hrs|hour|hours)\s+)?([a-z][a-z\s'-]{1,24}?)(?=\s+(?:at|for|after|before|during|from|around|in|on)\b|\s+\d|$)/i
   );
   if (generic) {
-    const title = generic[1].trim().replace(/\s+/g, " ");
+    const title = generic[3].trim().replace(/\s+/g, " ");
     if (title && title.split(/\s+/).length <= 4) {
       const times = extractTimes(input);
+      let durationMinutes: number | undefined;
+      if (generic[1]) {
+        const n = parseInt(generic[1], 10);
+        durationMinutes = /^h/i.test(generic[2]) ? n * 60 : n;
+      } else {
+        const amount = input.match(DURATION_AMOUNT);
+        if (amount) durationMinutes = amountToMinutes(amount);
+      }
       return {
         type: "add_commitment",
         title: capitalize(title),
         startTime: times.startTime,
         endTime: times.endTime,
+        durationMinutes,
         constraints: extractConstraints(input),
         confidence: 0.8,
       };
@@ -363,6 +452,11 @@ export function understandIntent(input: string, plan: TodayPlan): IntentResoluti
 
     return {
       status: "general",
+      intent: {
+        type: "general_conversation",
+        message: trimmed,
+        confidence: 0.4,
+      },
       message: "couldn't understand the individual parts.",
     };
   }
