@@ -3,6 +3,7 @@ import type { TodayPlan } from "../types/todayPlan";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import { timeToMinutes } from "./DayStateEngine";
 import { displayTitle, isKept } from "../types/commitment";
+import { dayMinutesNow } from "../utils/timeUtils";
 
 export interface LiveBrief {
   headline: string;
@@ -94,7 +95,7 @@ export function generateLiveBrief(
     case "active_commitment": {
       const current = state.currentCommitment!;
       const endMins = timeToMinutes(current.endTime);
-      const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+      const nowMins = dayMinutesNow();
       const remaining = Math.max(0, endMins - nowMins);
       return {
         headline: `you're in ${displayTitle(current)}.`,

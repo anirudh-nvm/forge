@@ -1,7 +1,7 @@
 import type { TodayPlan } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import type { Intent } from "./IntentTypes";
-import { parseTimeToMinutes as toMinutes, formatTime } from "../utils/timeUtils";
+import { parseTimeToMinutes as toMinutes, formatTime, dayMinutesNow } from "../utils/timeUtils";
 import { resolveGoal } from "./GoalResolver";
 
 export type AppliedChange = {
@@ -149,7 +149,7 @@ function applyModify(
 
   if (conflict) {
     const now = new Date();
-    const currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
+    const currentTimeMinutes = dayMinutesNow(now);
     const slot = findFreeSlot(plan, target, newDuration, currentTimeMinutes);
     if (slot) {
       commitment.startTime = formatTime(slot.start / 60);

@@ -1,6 +1,7 @@
 import type { TodayPlan } from "../types/todayPlan";
 import type { IntentResolution } from "./IntentTypes";
 import { applyIntent } from "./IntentApplier";
+import { parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 export type SuggestionOption = {
   label: string;
@@ -22,15 +23,9 @@ function morningCommitments(plan: TodayPlan, boundary: string): string[] {
 }
 
 function parseBoundary(time: string): number | null {
-  const m = time.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM|am|pm)?/);
-  if (!m) return null;
-  let h = parseInt(m[1], 10);
-  const min = m[2] ? parseInt(m[2], 10) : 0;
-  const p = m[3]?.toUpperCase();
-  if (p === "PM" && h !== 12) h += 12;
-  if (p === "AM" && h === 12) h = 0;
-  if (!p && h < 8) h += 12;
-  return h * 60 + min;
+  // Shared parser: 12–4 AM is tonight, the end of today's plan.
+  if (!/\d/.test(time)) return null;
+  return sharedTimeToMinutes(time);
 }
 
 export function buildSuggestionOptions(

@@ -47,9 +47,13 @@ describe("need more time", () => {
   });
 
   it("never runs past the end of the day", () => {
+    // The day runs until 4 AM, so a late session can run past midnight. Times are
+    // in day order, as the app passes them: 3:45 AM is 27:45.
     const late = plan([c("Read", "11:00 PM", "11:50 PM")]);
-    expect(planMoreTime(late, "Read", at(23, 45), 30)).toMatchObject({ ok: true, newEnd: "11:59 PM", trimmed: true });
-    expect(moreTimeMessage(planMoreTime(late, "Read", at(23, 56), 30)!)).toBe("the day is ending, so there's no room to run on. finish here.");
+    expect(planMoreTime(late, "Read", at(23, 45), 30)).toMatchObject({ ok: true, newEnd: "12:20 AM" });
+    const later = plan([c("Read", "3:00 AM", "3:50 AM")]);
+    expect(planMoreTime(later, "Read", at(27, 45), 30)).toMatchObject({ ok: true, newEnd: "4:00 AM", trimmed: true });
+    expect(moreTimeMessage(planMoreTime(later, "Read", at(28, 0), 30)!)).toBe("the day is ending, so there's no room to run on. finish here.");
   });
 
   it("moves the end time and shrinks breaks it now covers, never another commitment", () => {

@@ -1,4 +1,5 @@
 import type { TodayPlan } from "../types/todayPlan";
+import { parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 export type ChangeDescription = {
   title: string;
@@ -42,15 +43,9 @@ function describeSingleChange(
 }
 
 function toMinutes(time: string): number {
-  const m = time.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM|am|pm)?/);
-  if (!m) return 0;
-  let h = parseInt(m[1], 10);
-  const min = m[2] ? parseInt(m[2], 10) : 0;
-  const p = m[3]?.toUpperCase();
-  if (p === "PM" && h !== 12) h += 12;
-  if (p === "AM" && h === 12) h = 0;
-  if (!p && h < 8) h += 12;
-  return h * 60 + min;
+  // Shared parser: 12–4 AM is tonight, the end of today's plan.
+  if (!/\d/.test(time)) return 0;
+  return sharedTimeToMinutes(time);
 }
 
 export function explainChanges(

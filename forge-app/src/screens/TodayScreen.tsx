@@ -24,23 +24,19 @@ import { displayTitle, isKept, type Commitment } from "../types/commitment";
 import { StorageEngine } from "../storage/StorageEngine";
 import { protectedNames } from "../day/Protecting";
 import { reflectionReady } from "../day/DayEnd";
+import { dayMinutesNow, parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Today">;
 
 function parseTimeToMinutes(timeStr: string): number {
-  const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-  if (!match) return -1;
-  let hours = parseInt(match[1], 10);
-  const minutes = parseInt(match[2], 10);
-  const period = match[3]?.toUpperCase();
-  if (period === "PM" && hours !== 12) hours += 12;
-  if (period === "AM" && hours === 12) hours = 0;
-  return hours * 60 + minutes;
+  // Shared parser: 12–4 AM is tonight, the end of today's plan.
+  if (!/\d/.test(timeStr)) return -1;
+  return sharedTimeToMinutes(timeStr);
 }
 
 function getNowMinutes(): number {
   const now = new Date();
-  return now.getHours() * 60 + now.getMinutes();
+  return dayMinutesNow(now);
 }
 
 function getContextLine(commitments: Commitment[], hasPlan: boolean): string {

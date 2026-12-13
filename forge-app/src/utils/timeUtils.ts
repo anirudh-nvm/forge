@@ -1,3 +1,8 @@
+import { forgeDate, getStartedEarly } from "../day/ForgeDay";
+
+/** Hours before this belong to the night before: same as ForgeDay's DAY_START_HOUR. */
+const LATE_NIGHT_END = 4;
+
 export function parseTimeToDecimal(timeStr: string): number {
   const match = timeStr.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM|am|pm)?/i);
   if (!match) return 0;
@@ -9,8 +14,23 @@ export function parseTimeToDecimal(timeStr: string): number {
   if (period === "PM" && hours !== 12) hours += 12;
   if (period === "AM" && hours === 12) hours = 0;
   if (!period && hours < 8) hours += 12;
+  // A Forge day runs until 4 AM (see day/ForgeDay.ts): 12:00–3:59 AM is
+  // tonight, the end of today, so it sorts after 11 PM.
+  if (period === "AM" && hours < LATE_NIGHT_END) hours += 24;
 
   return hours + minutes / 60;
+}
+
+/**
+ * Now, in the same order as plan times. Up late (before 4 AM) it's the end of
+ * today's plan, so 1 AM is 25 * 60. But once the user has started the next
+ * day early ("planning for after you sleep"), the night comes before that
+ * plan: 2 AM is 2 * 60, ahead of an 8 AM start.
+ */
+export function dayMinutesNow(now: Date = new Date()): number {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  if (now.getHours() >= LATE_NIGHT_END) return minutes;
+  return getStartedEarly() === forgeDate(now) ? minutes : minutes + 24 * 60;
 }
 
 export function parseTimeToMinutes(timeStr: string): number {

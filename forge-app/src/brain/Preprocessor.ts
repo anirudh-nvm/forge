@@ -41,6 +41,25 @@ function applyDefaults(name: string, startTime: string, endTime: string): { star
   };
 }
 
+const BEDTIME = /\b(sleep|sleeping|bed|bedtime|stay(ing)? up|up (un)?till?|up until)\b/i;
+
+/**
+ * A bedtime after midnight ("sleep at 1am", "up till 2"), in day hours
+ * (25 = 1 AM): the planning window stretches to it. Null when none is said.
+ */
+export function findLateBedtime(conversation: string): number | null {
+  let latest: number | null = null;
+  for (const sentence of splitSentences(conversation)) {
+    if (!BEDTIME.test(sentence)) continue;
+    const c = classifySentence(sentence, sentence);
+    const time = c.startTime || c.endTime;
+    if (!time) continue;
+    const hour = parseTimeToDecimal(time);
+    if (hour > 24 && (latest === null || hour > latest)) latest = hour;
+  }
+  return latest;
+}
+
 export function preprocessConversation(input: BrainInput): {
   output: PreprocessorOutput;
   logs: LogEntry[];
@@ -67,7 +86,12 @@ export function preprocessConversation(input: BrainInput): {
     }
 
     if (classified.intent === "fixed_event" && classified.entity) {
-      const times = applyDefaults(classified.entity, classified.startTime || "", classified.endTime || "");
+      // "movie at 8pm for 2 hours": a duration with a start time sets the end.
+      const durationEnd =
+        classified.startTime && !classified.endTime && classified.unit === "minutes" && classified.quantity
+          ? formatTime(parseTimeToDecimal(classified.startTime) + classified.quantity / 60)
+          : "";
+      const times = applyDefaults(classified.entity, classified.startTime || "", classified.endTime || durationEnd);
       const item: ExtractedItem = {
         type: "fixed_event",
         name: classified.entity,

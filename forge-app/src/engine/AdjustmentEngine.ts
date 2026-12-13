@@ -165,7 +165,8 @@ function handleMoveEarlier(plan: TodayPlan, adj: MoveEarlier, events: EngineEven
   const newStart = currentStart - minutes;
   const newEnd = newStart + duration;
 
-  if (newStart < 0) throw new Error(`Cannot move "${commitment.title}" before midnight`);
+  // The day starts at 4 AM; 12–4 AM is the end of today, so 1 AM can move to 11 PM.
+  if (newStart < 4 * 60) throw new Error(`Cannot move "${commitment.title}" before the day starts`);
 
   const oldTime = commitment.startTime;
   commitment.startTime = formatTime(newStart / 60);

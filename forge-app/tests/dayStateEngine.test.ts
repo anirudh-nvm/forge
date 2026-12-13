@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { getCurrentDayState } from "../src/day/DayStateEngine";
 import type { TodayPlan } from "../src/types/todayPlan";
 import type { TimelineItem } from "../src/types/timeline";
+import { forgeDate, setStartedEarly } from "../src/day/ForgeDay";
 
 function makePlan(timeline: TimelineItem[]): TodayPlan {
   return {
@@ -95,12 +96,26 @@ describe("DayStateEngine", () => {
       expect(state.timeUntilNext).toBe(30);
     });
 
-    it("returns before_day at midnight before first commitment", () => {
+    it("returns before_day at midnight once the next day was started early", () => {
       const plan = makePlan([
         makeCommitment({ startTime: "6:00 AM", endTime: "7:00 AM" }),
       ]);
-      const state = getCurrentDayState(plan, dateAt(0, 0));
-      expect(state.phase).toBe("before_day");
+      setStartedEarly(forgeDate(dateAt(4, 0)));
+      try {
+        expect(getCurrentDayState(plan, dateAt(0, 0)).phase).toBe("before_day");
+      } finally {
+        setStartedEarly(null);
+      }
+    });
+
+    it("treats midnight as the end of today's plan when still up", () => {
+      const plan = makePlan([
+        makeCommitment({ startTime: "6:00 AM", endTime: "7:00 AM" }),
+        makeCommitment({ id: "late", title: "Late Study", startTime: "11:30 PM", endTime: "12:30 AM" }),
+      ]);
+      const state = getCurrentDayState(plan, dateAt(0, 10));
+      expect(state.phase).toBe("active_commitment");
+      expect(state.currentCommitment?.title).toBe("Late Study");
     });
 
     it("returns before_day when first commitment is at 7am", () => {
@@ -383,7 +398,7 @@ describe("DayStateEngine", () => {
       const plan = makePlan([
         makeCommitment({ startTime: "2:00 PM", endTime: "2:30 PM" }),
       ]);
-      const state = getCurrentDayState(plan, dateAt(1, 0));
+      const state = getCurrentDayState(plan, dateAt(9, 0));
       expect(state.phase).toBe("before_day");
       const state2 = getCurrentDayState(plan, dateAt(14, 15));
       expect(state2.phase).toBe("active_commitment");

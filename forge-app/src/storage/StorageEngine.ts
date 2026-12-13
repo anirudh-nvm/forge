@@ -18,6 +18,7 @@ import type { CalendarEvent, CalendarPattern } from "../types/calendar";
 import type { DailyHealth } from "../engine/HealthEngine";
 import type { GitHubData } from "../engine/GitHubEngine";
 import type { ObservationMemory } from "../observation/Noticing";
+import { parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 const STORAGE_VERSION = "1";
 const MAX_ARCHIVED_DAYS = 90;
@@ -42,16 +43,7 @@ function dedupeCommitments(commitments: Commitment[]): Commitment[] {
     }
   }
   return [...earliestByTitle.values()].sort((a, b) => {
-    const toMin = (t: string) => {
-      const m = t.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-      if (!m) return 0;
-      let h = parseInt(m[1], 10);
-      const min = parseInt(m[2], 10);
-      const p = m[3]?.toUpperCase();
-      if (p === "PM" && h !== 12) h += 12;
-      if (p === "AM" && h === 12) h = 0;
-      return h * 60 + min;
-    };
+    const toMin = (t: string) => sharedTimeToMinutes(t);
     return toMin(a.startTime) - toMin(b.startTime);
   });
 }

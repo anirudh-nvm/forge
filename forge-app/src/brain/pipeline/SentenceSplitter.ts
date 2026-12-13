@@ -39,7 +39,8 @@ function splitConjunctions(sentence: string): string[] {
 }
 
 // "groceries after work": "work" is where the task sits, not a second task.
-const RELATION_BEFORE = /\b(?:after|before|until|till|by|following|around|during)\s+(?:my\s+|the\s+)?$/i;
+// "with" names who it's with ("call with friend"), not a second activity.
+const RELATION_BEFORE = /\b(?:after|before|until|till|by|following|around|during|with)\s+(?:my\s+|the\s+|a\s+)?$/i;
 
 function splitMultiEntity(sentence: string): string[] {
   const entities = extractEntities(sentence).filter(
