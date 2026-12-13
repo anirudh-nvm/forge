@@ -19,6 +19,8 @@ import * as BeliefsEngine from "../memory/BeliefsEngine";
 import { unkeptPromises } from "../day/CarryOver";
 import { loadPreferredWindows } from "../learning/LearningFlow";
 import * as IdentityEngine from "../identity/IdentityEngine";
+import * as ExperimentEngine from "../memory/ExperimentEngine";
+import { letterDue, writeWeeklyLetter } from "../experience/WeeklyLetter";
 import { normalizeDirection } from "../identity/IdentityLink";
 import {
   checkLifecycleState,
@@ -28,6 +30,7 @@ import {
   completeAbandonedSession,
   getRecoveryMessage,
   getMorningGreeting,
+  type LifecycleState,
 } from "../engine/LifecycleEngine";
 import { generateMorningSentence } from "../engine/Summarizer";
 import { promoteToActive } from "../engine/PlanStatusEngine";
@@ -103,6 +106,51 @@ export type AdjustFromTextResult = {
 
 const ForgeContext = createContext<ForgeContextType | null>(null);
 
+/**
+ * Everything that happens once when a new day starts: archive yesterday,
+ * keep its unkept promises to offer back, and write the weekly letter when
+ * a week has passed. `yesterdayPlan` must be the saved plan: the lifecycle
+ * check only loads plans for the same day, so it has none to give here.
+ */
+async function rollOverDay(
+  yesterdayPlan: TodayPlan | null,
+  lifecycleState: LifecycleState,
+  trust: number,
+  who: { userName?: string; direction: string | null; priorities: string[] }
+): Promise<void> {
+  await archiveYesterday(
+    yesterdayPlan,
+    lifecycleState.hasActiveSession && lifecycleState.activeSession ? [lifecycleState.activeSession] : [],
+    trust
+  );
+  if (lifecycleState.lastActiveDate) {
+    const owed = unkeptPromises(yesterdayPlan, lifecycleState.lastActiveDate);
+    if (owed.length > 0) await StorageEngine.saveCarryOver(owed);
+  }
+  await startNewDay();
+
+  try {
+    const today = new Date().toISOString().split("T")[0];
+    const letters = await StorageEngine.loadWeeklyLetters();
+    const last = letters[letters.length - 1]?.weekEnding ?? null;
+    if (letterDue(last, today)) {
+      await ExperimentEngine.loadExperiments();
+      const archives = await StorageEngine.loadDayArchives();
+      const letter = writeWeeklyLetter({
+        days: archives.map((a) => ({ date: a.date, plan: a.plan })),
+        experiments: ExperimentEngine.getAll(),
+        today,
+        userName: who.userName,
+        direction: who.direction,
+        priorities: who.priorities,
+      });
+      if (letter) await StorageEngine.saveWeeklyLetter(letter);
+    }
+  } catch {
+    // A missing letter is fine; a broken morning is not.
+  }
+}
+
 export function ForgeProvider({ children }: { children: ReactNode }) {
   const { understand } = useConversation();
   const [userName, setUserName] = useState("friend");
@@ -153,20 +201,11 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         const lifecycleState = await checkLifecycleState(now);
 
         if (!lifecycleState.isSameDay) {
-          // The lifecycle check only loads a plan for the same day, so this
-          // archived nothing: use the saved plan, which is yesterday's.
-          await archiveYesterday(
-            savedPlan,
-            lifecycleState.hasActiveSession && lifecycleState.activeSession
-              ? [lifecycleState.activeSession]
-              : [],
-            savedTrust?.current ?? 50
-          );
-          if (lifecycleState.lastActiveDate) {
-            const owed = unkeptPromises(savedPlan, lifecycleState.lastActiveDate);
-            if (owed.length > 0) await StorageEngine.saveCarryOver(owed);
-          }
-          await startNewDay();
+          await rollOverDay(savedPlan, lifecycleState, savedTrust?.current ?? 50, {
+            userName: savedName ?? undefined,
+            direction: IdentityEngine.getCurrentLifeDirection()?.title ?? null,
+            priorities: savedPriorities,
+          });
           setTodayPlan(null);
           setCurrentSession(null);
           setCompletedCommitments([]);
@@ -503,15 +542,11 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
       setMorningGreeting(getMorningGreeting(now));
 
       if (!lifecycleState.isSameDay) {
-        await archiveYesterday(
-          lifecycleState.todaysPlan,
-          lifecycleState.hasActiveSession && lifecycleState.activeSession
-            ? [lifecycleState.activeSession]
-            : [],
-          trustScore.current
-        );
-
-        await startNewDay();
+        await rollOverDay(await StorageEngine.loadTodayPlan(), lifecycleState, trustScore.current, {
+          userName: userName || undefined,
+          direction: lifeDirection,
+          priorities,
+        });
 
         setTodayPlan(null);
         setCurrentSession(null);
@@ -538,7 +573,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     }
 
     setLoading(false);
-  }, [trustScore]);
+  }, [trustScore, userName, lifeDirection, priorities]);
 
   const resumeAbandonedSession = useCallback(async () => {
     if (!currentSession) return;

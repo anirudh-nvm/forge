@@ -7,6 +7,7 @@ export type RootStackParamList = {
   Commitment: { commitmentId: string };
   Session: undefined;
   Reflection: undefined;
+  WeeklyLetter: undefined;
   OnboardingWelcome: undefined;
   OnboardingName: undefined;
   OnboardingLifeSeason: undefined;
