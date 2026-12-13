@@ -161,7 +161,9 @@ describe("IntelligenceBuilder", () => {
       ];
       const result = buildSessionStreak(makeCtx({ completedSessions: sessions }));
       expect(result!.currentStreak).toBe(3);
-      expect(result!.message).toContain("3 in a row");
+      // The count is kept internally; the message states evidence, not a streak.
+      expect(result!.message).toBe("You've completed 3 of your last 3 sessions.");
+      expect(result!.message).not.toMatch(/in a row|streak/i);
     });
   });
 

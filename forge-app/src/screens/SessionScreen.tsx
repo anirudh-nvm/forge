@@ -23,7 +23,6 @@ import {
   formatCountdown,
 } from "../engine/SessionEngine";
 import { getOutcomeMessage } from "../engine/PromiseEngine";
-import { getTrustMessage } from "../engine/TrustEngine";
 import { buildIdentityCard, buildSessionStreak } from "../intelligence/IntelligenceBuilder";
 import { addTaskCheckIn } from "../ai/ConversationThreadEngine";
 import type { IdentityProgress } from "../identity/IdentityTypes";
@@ -206,10 +205,7 @@ export default function SessionScreen() {
             </>
           )}
 
-          <View style={{ height: Spacing.lg }} />
-
-          <Body style={styles.trustMessage}>{getTrustMessage(trustScore.current, trustScore.history)}</Body>
-
+          {/* The trust score stays internal: Forge uses it, the user never sees a number. */}
           {streak && (
             <>
               <View style={{ height: Spacing.sm }} />
