@@ -26,6 +26,8 @@ import type { DailyReflection } from "../reflection/DailyReflectionTypes";
 import type { DaySummaryInput } from "../reflection/DailyReflectionTypes";
 import { displayTitle } from "../types/commitment";
 import { directionEvidence, directionEvidenceLine } from "../identity/IdentityLink";
+import { StorageEngine } from "../storage/StorageEngine";
+import { chooseObservation, remember, type Noticed } from "../observation/Noticing";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Reflection">;
 
@@ -65,6 +67,32 @@ export default function ReflectionScreen() {
   const [reflection, setReflection] = useState<DailyReflection | null>(() =>
     summaryInput ? DailyReflectionEngine.buildLocal(summaryInput) : null
   );
+  // At most one thing noticed over the past weeks, only when the evidence is strong.
+  const [noticed, setNoticed] = useState<Noticed | null>(null);
+  const [noticedAnswer, setNoticedAnswer] = useState<"confirmed" | "dismissed" | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [archives, memory] = await Promise.all([
+        StorageEngine.loadDayArchives().catch(() => []),
+        StorageEngine.loadObservationMemory().catch(() => ({})),
+      ]);
+      const today = new Date().toISOString().split("T")[0];
+      const days = archives.map((a) => ({ date: a.date, plan: a.plan }));
+      if (!cancelled) setNoticed(chooseObservation(days, memory, today, lifeDirection, priorities));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [lifeDirection, priorities]);
+
+  async function answerNoticed(answer: "confirmed" | "dismissed") {
+    if (!noticed) return;
+    setNoticedAnswer(answer);
+    const memory = await StorageEngine.loadObservationMemory().catch(() => ({}));
+    await StorageEngine.saveObservationMemory(remember(memory, noticed.id, answer, new Date().toISOString())).catch(() => {});
+  }
+
   const [userResponse, setUserResponse] = useState("");
   const [followUp, setFollowUp] = useState<string | null>(null);
   const [canGenerate] = useState(() => !!summaryInput && ai.client.isConfigured());
@@ -237,6 +265,28 @@ export default function ReflectionScreen() {
                 <View style={styles.summaryCard}>
                   <Text style={styles.summaryText}>{reflection.aiSummary}</Text>
                 </View>
+
+                {noticed && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>one thing i noticed</Text>
+                    <Text style={styles.taskLine}>{noticed.text}</Text>
+                    <Text style={styles.taskLine}>{noticed.nextStep}</Text>
+                    {noticedAnswer === null ? (
+                      <View style={styles.noticedRow}>
+                        <Pressable style={styles.noticedButton} onPress={() => answerNoticed("confirmed")}>
+                          <Text style={styles.doneButtonText}>that's right</Text>
+                        </Pressable>
+                        <Pressable style={styles.noticedButton} onPress={() => answerNoticed("dismissed")}>
+                          <Text style={styles.doneButtonText}>not now</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Text style={styles.taskLineSkipped}>
+                        {noticedAnswer === "confirmed" ? "noted." : "okay. i won't bring this up again."}
+                      </Text>
+                    )}
+                  </View>
+                )}
 
                 {stage === "summary" && !followUp && (
                   <View style={styles.inputSection}>
@@ -435,6 +485,13 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     lineHeight: 22,
     fontStyle: "italic",
+  },
+  noticedRow: {
+    flexDirection: "row",
+    gap: Spacing.lg,
+  },
+  noticedButton: {
+    paddingVertical: Spacing.sm,
   },
   doneButton: {
     borderRadius: 12,
