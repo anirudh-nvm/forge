@@ -83,6 +83,7 @@ export type ExtractedTask = {
   label?: string;
   quantity?: number;
   unit?: string;
+  sessionCount?: number;
   constraints: StructuredConstraint[];
   confidence: number;
   daysFromNow?: number;

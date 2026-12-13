@@ -88,6 +88,7 @@ export function preprocessConversation(input: BrainInput): {
         label: classified.label,
         quantity: classified.quantity,
         unit: classified.unit,
+        sessionCount: classified.sessionCount,
         constraints: classified.constraints,
         confidence: classified.constraints.some(c => c.type === "anytime") ? 0.60 : 0.80,
         daysFromNow: daysFromNow > 0 ? daysFromNow : undefined,

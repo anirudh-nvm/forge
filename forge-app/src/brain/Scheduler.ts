@@ -844,6 +844,28 @@ function formatMinutes(minutes: number): string {
  * shorter one that sits entirely inside it (Office 10–1, Lunch 1–2,
  * Office 2–6). Partial overlaps are left alone and still reported.
  */
+const SESSION_SUFFIX = / \(session (\d+)\/(\d+)\)$/;
+
+/**
+ * Sessions are numbered in the order they were placed, so a later session
+ * that fit into an earlier gap read "session 3/3" at 9 AM. Number them by
+ * time instead. Expects commitments sorted by start time.
+ */
+function renumberSessions(commitments: Commitment[]): void {
+  const seen = new Map<string, number>();
+  for (const c of commitments) {
+    const m = c.title.match(SESSION_SUFFIX);
+    if (!m) continue;
+    const base = c.title.slice(0, m.index);
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    const suffix = ` (session ${n}/${m[2]})`;
+    c.title = base + suffix;
+    if (c.label) c.label = c.label.replace(SESSION_SUFFIX, "") + suffix;
+    if (c.note) c.note = c.note.replace(/\[session \d+\/\d+\]/, `[session ${n}/${m[2]}]`);
+  }
+}
+
 function splitAroundNestedFixed(commitments: Commitment[], logs: LogEntry[]): void {
   const MIN_PIECE_HOURS = 0.25;
   let changed = true;
@@ -1130,6 +1152,7 @@ export function scheduleDay(
 
   // Sort all commitments chronologically
   commitments.sort((a, b) => parseTime(a.startTime) - parseTime(b.startTime));
+  renumberSessions(commitments);
 
   // Build the timeline (Phase 5): anchors, meals, commitments, recovery
   const mealItems: TimelineItem[] = protectedMealBlocks.map(meal => ({
