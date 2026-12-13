@@ -20,8 +20,11 @@ const DAY_START = 7 * 60;
 const DAY_END = 24 * 60;
 
 function findCommitment(plan: TodayPlan, title: string): Commitment | undefined {
-  return plan.commitments.find(
-    (c) => c.title.toLowerCase() === title.toLowerCase()
+  const want = title.toLowerCase();
+  return (
+    plan.commitments.find((c) => c.title.toLowerCase() === want) ??
+    // The user may name it in their own words ("move call mom to 7").
+    plan.commitments.find((c) => c.label?.toLowerCase() === want)
   );
 }
 

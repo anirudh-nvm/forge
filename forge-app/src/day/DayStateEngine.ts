@@ -42,6 +42,7 @@ function getCommitmentsFromTimeline(timeline: TimelineItem[]): CommitmentRef[] {
     .map((item) => ({
       id: item.id,
       title: item.title,
+      label: item.label,
       startTime: item.startTime,
       endTime: item.endTime,
       locked: item.locked,

@@ -3,6 +3,8 @@ import type { CalendarEvent } from "../types/calendar";
 
 export interface FixedEvent {
   title: string;
+  /** The user's own words for it ("Call mom", "Study physics"), shown instead of the title. */
+  label?: string;
   startTime?: string;
   endTime?: string;
   confidence: number;
@@ -27,6 +29,8 @@ export interface StructuredConstraint {
 
 export interface FlexibleTask {
   title: string;
+  /** The user's own words for it ("Call mom", "Study physics"), shown instead of the title. */
+  label?: string;
   estimatedMinutes?: number;
   sessionCount?: number;
   constraints: StructuredConstraint[];
@@ -66,6 +70,7 @@ export interface ConversationAnalysis {
 export type ExtractedEvent = {
   type: "fixed_event";
   name: string;
+  label?: string;
   startTime: string;
   endTime: string;
   confidence: number;
@@ -75,6 +80,7 @@ export type ExtractedEvent = {
 export type ExtractedTask = {
   type: "task";
   name: string;
+  label?: string;
   quantity?: number;
   unit?: string;
   constraints: StructuredConstraint[];

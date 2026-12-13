@@ -28,6 +28,7 @@ import { buildIdentityCard, buildSessionStreak } from "../intelligence/Intellige
 import { addTaskCheckIn } from "../ai/ConversationThreadEngine";
 import type { IdentityProgress } from "../identity/IdentityTypes";
 import type { TaskCheckInResponse } from "../types/companion";
+import { displayTitle } from "../types/commitment";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Session">;
 
@@ -101,7 +102,7 @@ export default function SessionScreen() {
   if (recoveryMessage && sessionState === "active") {
     return (
       <Screen>
-        <Title>{currentSession.title}</Title>
+        <Title>{displayTitle(currentSession)}</Title>
 
         <View style={{ height: Spacing.sm }} />
 
@@ -170,7 +171,7 @@ export default function SessionScreen() {
 
   return (
     <Screen>
-      <Title>{currentSession.title}</Title>
+      <Title>{displayTitle(currentSession)}</Title>
 
       <View style={{ height: Spacing.sm }} />
 
@@ -284,7 +285,7 @@ export default function SessionScreen() {
 
       <TaskCheckInModal
         visible={showCheckIn}
-        commitmentTitle={currentSession.title}
+        commitmentTitle={displayTitle(currentSession)}
         onSelect={async (response: TaskCheckInResponse) => {
           await addTaskCheckIn(currentSession.id, response);
           setShowCheckIn(false);

@@ -1,7 +1,7 @@
 import { Pressable, Text, View, StyleSheet } from "react-native";
 import { Colors } from "../../constants/colors";
 import { FontFamily, Typography } from "../../constants/typography";
-import { isKept, type Commitment } from "../../types/commitment";
+import { displayTitle, isKept, type Commitment } from "../../types/commitment";
 
 type Props = {
   commitment: Commitment;
@@ -54,7 +54,7 @@ export default function CommitmentRow({ commitment, onPress, sessionCount, isCal
         {isCalendar && <Text style={styles.calendarIcon}>C</Text>}
       </View>
       <View style={styles.textBlock}>
-        <Text style={[styles.title, letGo && styles.titleLetGo]}>{commitment.title}</Text>
+        <Text style={[styles.title, letGo && styles.titleLetGo]}>{displayTitle(commitment)}</Text>
         {multiSession ? (
           <Text style={styles.time}>{sessionCount} sessions today</Text>
         ) : (

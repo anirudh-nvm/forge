@@ -1009,6 +1009,7 @@ export function scheduleDay(
     const commitment: Commitment = {
       id: makeCommitmentId(event.title, commitments),
       title: event.title,
+      label: event.label,
       startTime: event.startTime,
       endTime: event.endTime,
       completed: false,
@@ -1066,6 +1067,7 @@ export function scheduleDay(
         estimatedMinutes: session.durationMinutes,
         sessionCount: 1, // prevent recursive splitting
         title: sessions.length > 1 ? `${task.title} (session ${sessionIdx + 1}/${sessions.length})` : task.title,
+        label: task.label && sessions.length > 1 ? `${task.label} (session ${sessionIdx + 1}/${sessions.length})` : task.label,
       };
 
       const candidates = generateCandidateSlots(sessionTask, freeWindows, occupied, commitments, placedBlocks, protectedMealBlocks);
@@ -1086,6 +1088,7 @@ export function scheduleDay(
       const commitment: Commitment = {
         id: makeCommitmentId(sessionTask.title, commitments),
         title: sessionTask.title,
+        label: sessionTask.label,
         startTime: formatTime(best.slot.start),
         endTime: formatTime(best.slot.end),
         completed: false,
@@ -1144,6 +1147,7 @@ export function scheduleDay(
     id: c.id,
     kind: "commitment",
     title: c.title,
+    label: c.label,
     startTime: c.startTime,
     endTime: c.endTime,
     locked: c.locked,

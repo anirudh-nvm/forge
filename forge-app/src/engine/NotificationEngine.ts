@@ -1,5 +1,5 @@
 import * as Notifications from "expo-notifications";
-import type { Commitment } from "../types/commitment";
+import { displayTitle, type Commitment } from "../types/commitment";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -53,7 +53,7 @@ export async function scheduleCommitmentReminder(
   const id = await Notifications.scheduleNotificationAsync({
     content: {
       title: "it's time.",
-      body: `${commitment.title} starts now.`,
+      body: `${displayTitle(commitment)} starts now.`,
       data: { commitmentId: commitment.id, type: "commitment_start" },
     },
     trigger: {
@@ -77,7 +77,7 @@ export async function scheduleFollowUp(
   const id = await Notifications.scheduleNotificationAsync({
     content: {
       title: "how did it go?",
-      body: `did you complete ${commitment.title.toLowerCase()}?`,
+      body: `did you complete ${displayTitle(commitment).toLowerCase()}?`,
       data: { commitmentId: commitment.id, type: "follow_up" },
     },
     trigger: {

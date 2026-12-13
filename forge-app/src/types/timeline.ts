@@ -6,6 +6,7 @@ export type TimelineItem = {
   id: string;
   kind: TimelineItemKind;
   title: string;
+  label?: string;
   startTime: string;
   endTime: string;
   locked: boolean;

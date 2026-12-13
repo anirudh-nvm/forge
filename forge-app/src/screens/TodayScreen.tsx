@@ -23,7 +23,7 @@ import { resetForge } from "../engine/ResetEngine";
 import { getPersonalizedGreeting } from "../utils/greeting";
 import { narratePlan } from "../brain/PlanNarrator";
 import type { PlanStatus, TodayPlan } from "../types/todayPlan";
-import { isKept, type Commitment } from "../types/commitment";
+import { displayTitle, isKept, type Commitment } from "../types/commitment";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Today">;
 
@@ -56,7 +56,7 @@ function getContextLine(commitments: Commitment[], hasPlan: boolean): string {
     const start = parseTimeToMinutes(c.startTime);
     const end = parseTimeToMinutes(c.endTime);
     if (start !== -1 && end !== -1 && nowMinutes >= start && nowMinutes <= end) {
-      return `you're currently in ${c.title.toLowerCase()}.`;
+      return `you're currently in ${displayTitle(c).toLowerCase()}.`;
     }
   }
 
@@ -68,7 +68,7 @@ function getContextLine(commitments: Commitment[], hasPlan: boolean): string {
 
   if (upcoming.length > 0) {
     const next = upcoming[0];
-    return `next up: ${next.title.toLowerCase()} at ${next.startTime}.`;
+    return `next up: ${displayTitle(next).toLowerCase()} at ${next.startTime}.`;
   }
 
   return "today is complete.";
@@ -238,7 +238,7 @@ export default function TodayScreen() {
             </FadeInView>
 
             <FadeInView delay={600}>
-              <Text style={styles.activeTitle}>{dayState.currentCommitment.title}</Text>
+              <Text style={styles.activeTitle}>{displayTitle(dayState.currentCommitment)}</Text>
             </FadeInView>
 
             <FadeInView delay={800}>
@@ -386,7 +386,7 @@ export default function TodayScreen() {
             </FadeInView>
 
             <FadeInView delay={600}>
-              <Text style={styles.activeTitle}>{dayState.currentCommitment.title}</Text>
+              <Text style={styles.activeTitle}>{displayTitle(dayState.currentCommitment)}</Text>
             </FadeInView>
 
             <FadeInView delay={800}>

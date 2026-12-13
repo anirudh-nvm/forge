@@ -14,6 +14,7 @@ export function analyzeConversation(
     .filter((item) => item.type === "fixed_event")
     .map((item) => ({
       title: item.name,
+      label: item.label,
       startTime: item.startTime,
       endTime: item.endTime,
       confidence: item.confidence,
@@ -23,6 +24,7 @@ export function analyzeConversation(
     .filter((item) => item.type === "task")
     .map((item) => ({
       title: item.name,
+      label: item.label,
       estimatedMinutes: item.quantity && item.unit?.includes("minute")
         ? item.quantity
         : item.quantity && item.unit?.includes("hour")
