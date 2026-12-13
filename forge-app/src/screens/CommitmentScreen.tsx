@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
@@ -13,6 +14,8 @@ import WhyCard from "../components/experience/WhyCard";
 import { useForge } from "../context/ForgeContext";
 import { getContextForCommitment } from "../identity/IdentityEngine";
 import { displayTitle, isKept, outcomeLabel } from "../types/commitment";
+import { directionFor } from "../identity/IdentityLink";
+import * as ExperimentEngine from "../memory/ExperimentEngine";
 
 function parseTimeToMinutes(timeStr: string): number {
   const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
@@ -101,11 +104,29 @@ type Route = RouteProp<RootStackParamList, "Commitment">;
 export default function CommitmentScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
-  const { todayPlan, isLoading, startSession } = useForge();
+  const { todayPlan, isLoading, startSession, lifeDirection, priorities } = useForge();
   const commitment = todayPlan?.commitments.find((c) => c.id === route.params.commitmentId);
   const note = commitment?.note || "let's make this work.";
 
   const context = commitment ? getContextForCommitment(commitment.title) : undefined;
+  // "why am I doing this?": who the user is becoming, when this serves it.
+  const direction = commitment ? directionFor(commitment, lifeDirection, priorities) : null;
+  const [experiment, setExperiment] = useState<string | undefined>(undefined);
+  const commitmentTitle = commitment?.title;
+  useEffect(() => {
+    if (!commitmentTitle) return;
+    let cancelled = false;
+    ExperimentEngine.loadExperiments()
+      .then(() => {
+        const base = commitmentTitle.replace(/ \(session \d+\/\d+\)$/, "").toLowerCase();
+        const running = ExperimentEngine.getActive().find((e) => e.commitmentTitle.toLowerCase() === base);
+        if (!cancelled && running) setExperiment(`trying ${running.title.toLowerCase()} until ${running.endDate}.`);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [commitmentTitle]);
 
   if (isLoading) {
     return (
@@ -291,7 +312,8 @@ export default function CommitmentScreen() {
 
           <FadeInView delay={550}>
             <WhyCard
-              lifeDirection={context?.goalTitle}
+              lifeDirection={direction ?? context?.goalTitle}
+              experiment={experiment}
               goal={context?.projectTitle}
               project={context?.taskTitle}
               placementReasons={commitment.placementReasons}

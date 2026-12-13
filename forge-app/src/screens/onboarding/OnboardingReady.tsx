@@ -16,7 +16,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList, "OnboardingReady">;
 export default function OnboardingReady() {
   const navigation = useNavigation<Nav>();
   const { data } = useOnboarding();
-  const { setUserName, setPriorities, setPersonality } = useForge();
+  const { setUserName, setPriorities, setPersonality, setLifeDirection } = useForge();
   const [fadeAnim] = useState(() => new Animated.Value(0));
 
 
@@ -37,6 +37,8 @@ export default function OnboardingReady() {
       await StorageEngine.savePriorities(data.priorities);
       await StorageEngine.savePersonality(data.personality);
       await StorageEngine.setOnboardingComplete();
+      // After the profile is saved, so the direction's id is recorded on it.
+      if (data.direction) await setLifeDirection(data.direction);
 
       setUserName(data.name);
       setPriorities(data.priorities);

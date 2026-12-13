@@ -27,7 +27,7 @@ export default function OnboardingName() {
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <FadeInView delay={100}>
-          <Text style={styles.step}>step 1 of 4</Text>
+          <Text style={styles.step}>step 1 of 5</Text>
         </FadeInView>
 
         <FadeInView delay={200}>

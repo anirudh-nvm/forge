@@ -25,6 +25,7 @@ import { DailyReflectionEngine } from "../reflection/DailyReflectionEngine";
 import type { DailyReflection } from "../reflection/DailyReflectionTypes";
 import type { DaySummaryInput } from "../reflection/DailyReflectionTypes";
 import { displayTitle } from "../types/commitment";
+import { directionEvidence, directionEvidenceLine } from "../identity/IdentityLink";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Reflection">;
 
@@ -41,7 +42,9 @@ function parseTimeToMinutes(timeStr: string): number {
 
 export default function ReflectionScreen() {
   const navigation = useNavigation<Nav>();
-  const { todayPlan, ai } = useForge();
+  const { todayPlan, ai, lifeDirection, priorities } = useForge();
+  // Evidence toward who the user is becoming, said plainly.
+  const evidence = todayPlan ? directionEvidence(todayPlan.commitments, lifeDirection, priorities) : null;
 
   // Stats and a plain summary come from local data, so reflection always
   // shows something. With AI configured, a richer summary replaces the text.
@@ -201,6 +204,13 @@ export default function ReflectionScreen() {
                 </View>
 
                 <Divider />
+
+                {evidence && lifeDirection && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>who you're becoming</Text>
+                    <Text style={styles.taskLine}>{directionEvidenceLine(lifeDirection, evidence)}</Text>
+                  </View>
+                )}
 
                 {reflection.completedTitles.length > 0 && (
                   <View style={styles.section}>

@@ -4,6 +4,8 @@ import type { LifeSeason, MentorPersonality } from "../onboarding/OnboardingType
 interface OnboardingData {
   name: string;
   lifeSeason: LifeSeason | null;
+  /** Who the user is becoming, in their words. */
+  direction: string;
   priorities: string[];
   personality: MentorPersonality;
 }
@@ -16,6 +18,7 @@ interface OnboardingContextValue {
 const defaultData: OnboardingData = {
   name: "",
   lifeSeason: null,
+  direction: "",
   priorities: [],
   personality: "supportive",
 };
