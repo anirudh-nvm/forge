@@ -23,7 +23,7 @@ import { resetForge } from "../engine/ResetEngine";
 import { getPersonalizedGreeting } from "../utils/greeting";
 import { narratePlan } from "../brain/PlanNarrator";
 import type { PlanStatus, TodayPlan } from "../types/todayPlan";
-import type { Commitment } from "../types/commitment";
+import { isKept, type Commitment } from "../types/commitment";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Today">;
 
@@ -159,12 +159,12 @@ export default function TodayScreen() {
     commitments.filter((c) => normalizeTitle(c.title) === normalizeTitle(title)).length;
   const unscheduled = todayPlan?.unscheduled ?? [];
   const warnings = todayPlan?.warnings ?? [];
-  const brief = todayPlan ? generateLiveBrief(dayState, todayPlan, personality) : null;
+  const brief = todayPlan ? generateLiveBrief(dayState, todayPlan, personality, userName) : null;
   const narration = todayPlan ? narratePlan(todayPlan) : null;
   const planStatus: PlanStatus | null = todayPlan?.status ?? null;
   const [showFullSchedule, setShowFullSchedule] = useState(false);
 
-  const completedToday = commitments.filter((c) => c.completed).length;
+  const completedToday = commitments.filter(isKept).length;
   const contextLine = getContextLine(commitments, !!todayPlan);
 
   const handleLooksGood = () => {

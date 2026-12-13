@@ -1,7 +1,7 @@
 import { Pressable, Text, View, StyleSheet } from "react-native";
 import { Colors } from "../../constants/colors";
 import { FontFamily, Typography } from "../../constants/typography";
-import { Commitment } from "../../types/commitment";
+import { isKept, type Commitment } from "../../types/commitment";
 
 type Props = {
   commitment: Commitment;
@@ -46,13 +46,15 @@ export default function CommitmentRow({ commitment, onPress, sessionCount, isCal
   const multiSession = !!sessionCount && sessionCount > 1;
   const subtitle = getSubtitle(commitment);
   const confidence = getConfidenceDot(commitment.confidence);
+  const kept = isKept(commitment);
+  const letGo = commitment.completed && !kept;
   return (
     <Pressable onPress={onPress} style={styles.container}>
-      <View style={[styles.circle, isCalendar && styles.calendarCircle]}>
+      <View style={[styles.circle, isCalendar && styles.calendarCircle, kept && styles.circleKept]}>
         {isCalendar && <Text style={styles.calendarIcon}>C</Text>}
       </View>
       <View style={styles.textBlock}>
-        <Text style={styles.title}>{commitment.title}</Text>
+        <Text style={[styles.title, letGo && styles.titleLetGo]}>{commitment.title}</Text>
         {multiSession ? (
           <Text style={styles.time}>{sessionCount} sessions today</Text>
         ) : (
@@ -86,6 +88,10 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.muted,
   },
+  circleKept: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
   calendarCircle: {
     borderColor: Colors.secondary,
     backgroundColor: "transparent",
@@ -96,6 +102,10 @@ const styles = StyleSheet.create({
     color: Colors.secondary,
     textAlign: "center",
     lineHeight: 12,
+  },
+  titleLetGo: {
+    color: Colors.muted,
+    textDecorationLine: "line-through",
   },
   textBlock: {
     flex: 1,

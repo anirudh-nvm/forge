@@ -276,6 +276,9 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
 
   const completeSession = useCallback((outcome: SessionOutcome) => {
     if (!currentSession) return;
+    // An answered commitment must not move the trust score a second time.
+    const already = todayPlan?.commitments.find((c) => c.id === currentSession.id);
+    if (already?.completed) return;
 
     const newScore = updateTrustScore(
       trustScore,
@@ -298,7 +301,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         ...plan,
         commitments: plan.commitments.map((c) =>
           c.id === currentSession.id
-            ? { ...c, completed: true }
+            ? { ...c, completed: true, outcome }
             : c
         ),
         timeline: plan.timeline.map((t) =>
@@ -331,7 +334,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     setCurrentSession((prev) =>
       prev ? { ...prev, status: "completed", outcome } : null
     );
-  }, [currentSession, trustScore]);
+  }, [currentSession, trustScore, todayPlan]);
 
   const generateTodayPlan = useCallback(async (conversation: string) => {
     setLoading(true);
@@ -422,7 +425,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     (commitmentId: string) => {
       if (!todayPlan) return;
       const commitment = todayPlan.commitments.find((c) => c.id === commitmentId);
-      if (!commitment) return;
+      if (!commitment || commitment.completed) return;
 
       const session: Session = {
         id: commitment.id,

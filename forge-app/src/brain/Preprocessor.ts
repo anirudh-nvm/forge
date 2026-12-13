@@ -6,16 +6,12 @@ import { cleanFillers } from "./pipeline/FillerCleaner";
 import { classifySentence } from "./pipeline/IntentClassifier";
 import { getDefaults } from "./pipeline/EventDefaults";
 import { detectDayExpression } from "./pipeline/TimeExpressions";
-import { parseTimeToDecimal } from "../utils/timeUtils";
+import { parseTimeToDecimal, formatTime } from "../utils/timeUtils";
 
 function formatHour(h: number): string {
   const period = h >= 12 ? "PM" : "AM";
   const display = h > 12 ? h - 12 : h === 0 ? 12 : h;
   return `${display}:00 ${period}`;
-}
-
-function parseTimeTo24h(timeStr: string): number {
-  return Math.floor(parseTimeToDecimal(timeStr));
 }
 
 function applyDefaults(name: string, startTime: string, endTime: string): { startTime: string; endTime: string } {
@@ -28,13 +24,17 @@ function applyDefaults(name: string, startTime: string, endTime: string): { star
     return { startTime: formatHour(defaults.defaultStartHour), endTime };
   }
 
+  // Work in minutes: whole hours turned "lunch at 11:30" into 30 minutes
+  // and a 30-minute breakfast into an hour.
+  const hours = defaults.defaultDurationMinutes / 60;
   if (startTime && !endTime) {
-    const startH = parseTimeTo24h(startTime);
-    const endH = startH + Math.round(defaults.defaultDurationMinutes / 60);
-    return { startTime, endTime: formatHour(endH) };
+    return { startTime, endTime: formatTime(parseTimeToDecimal(startTime) + hours) };
   }
 
-  return { startTime: formatHour(defaults.defaultStartHour), endTime: formatHour(defaults.defaultStartHour + Math.round(defaults.defaultDurationMinutes / 60)) };
+  return {
+    startTime: formatHour(defaults.defaultStartHour),
+    endTime: formatTime(defaults.defaultStartHour + hours),
+  };
 }
 
 export function preprocessConversation(input: BrainInput): {

@@ -89,6 +89,16 @@ export function extractTimes(text: string): TimeResult {
     return result;
   }
 
+  // Bare range without "from": "college 9 to 5", "work 10am till 6".
+  // Not a duration or count range such as "2 to 3 hours" or "1 to 2 sessions".
+  const bare = text.match(
+    /\b(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)\s+(?:to|till|until)\s+(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)\b(?!\s*(?:hours?|hrs?|h\b|minutes?|mins?|m\b|sessions?|times?|pages?|problems?|questions?|chapters?|sets?|reps?|km|miles?))/i
+  );
+  if (bare) {
+    applyRange(result, parseTimeToken(bare[1].trim()), parseTimeToken(bare[2].trim()));
+    return result;
+  }
+
   const until = text.match(/(?:until|till)\s+(?:around\s+)?(\S+)/i);
   if (until) {
     const e = parseTimeToken(until[1]);

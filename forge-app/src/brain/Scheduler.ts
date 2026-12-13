@@ -731,10 +731,15 @@ function assertNoOverlap(plan: TodayPlan): void {
 function assertFixedEventsProtected(plan: TodayPlan, events: FixedEvent[]): void {
   for (const event of events) {
     if (!event.startTime || !event.endTime) continue;
-    const found = plan.commitments.find(c => c.title === event.title && c.locked);
-    if (!found) {
+    // A block split around a nested event is kept as several pieces.
+    const pieces = plan.commitments.filter(c => c.title === event.title && c.locked);
+    if (pieces.length === 0) {
       throw new SchedulerError(`Fixed event "${event.title}" not preserved in plan`);
     }
+    const found = {
+      startTime: pieces.find(c => c.startTime === event.startTime)?.startTime ?? pieces[0].startTime,
+      endTime: pieces.find(c => c.endTime === event.endTime)?.endTime ?? pieces[pieces.length - 1].endTime,
+    };
     if (found.startTime !== event.startTime || found.endTime !== event.endTime) {
       throw new SchedulerError(
         `Fixed event "${event.title}" time changed: ` +
@@ -803,7 +808,83 @@ function assertPlanValid(
   }
 }
 
+/** Plain-language reason a flexible task found no slot, shown to the user. */
+function unscheduledReason(task: FlexibleTask, freeWindows: TimeSlot[]): string {
+  const needed = (task.estimatedMinutes ?? 60) / 60;
+  const longest = freeWindows.reduce((max, w) => Math.max(max, w.end - w.start), 0);
+  if (longest < needed) {
+    return longest <= 0
+      ? "no time left today"
+      : `needs ${formatMinutes(needed * 60)} but the longest free gap left is ${formatMinutes(longest * 60)}`;
+  }
+  const wanted = task.constraints
+    .filter(c => c.type !== "anytime")
+    .map(c => {
+      const target = c.target ? ` ${c.target.toLowerCase()}` : "";
+      return `${c.type.replace(/_/g, " ")}${target}`;
+    });
+  return wanted.length > 0
+    ? `no free slot ${wanted.join(" and ")}`
+    : "no free slot long enough";
+}
+
+function formatMinutes(minutes: number): string {
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return rest === 0 ? `${h}h` : `${h}h ${rest}m`;
+}
+
 // ── Main scheduler ──────────────────────────────────────────────
+
+/**
+ * "office 10 to 6, lunch at 1": the user means a lunch break inside the
+ * workday, not two things at once. Split the longer fixed block around a
+ * shorter one that sits entirely inside it (Office 10–1, Lunch 1–2,
+ * Office 2–6). Partial overlaps are left alone and still reported.
+ */
+function splitAroundNestedFixed(commitments: Commitment[], logs: LogEntry[]): void {
+  const MIN_PIECE_HOURS = 0.25;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const outer of commitments) {
+      if (!outer.locked) continue;
+      const os = parseTime(outer.startTime);
+      const oe = parseTime(outer.endTime);
+      if (oe <= os) continue; // overnight
+      const inner = commitments.find((c) => {
+        if (c === outer || !c.locked) return false;
+        const is = parseTime(c.startTime);
+        const ie = parseTime(c.endTime);
+        return ie > is && is >= os && ie <= oe && ie - is < oe - os;
+      });
+      if (!inner) continue;
+
+      const is = parseTime(inner.startTime);
+      const ie = parseTime(inner.endTime);
+      const pieces: Commitment[] = [];
+      if (is - os >= MIN_PIECE_HOURS) {
+        pieces.push({ ...outer, endTime: inner.startTime });
+      }
+      if (oe - ie >= MIN_PIECE_HOURS) {
+        pieces.push({
+          ...outer,
+          id: makeCommitmentId(outer.title, [...commitments, ...pieces]),
+          startTime: inner.endTime,
+        });
+      }
+      commitments.splice(commitments.indexOf(outer), 1, ...pieces);
+      logs.push({
+        module: "Scheduler",
+        message: `✓ Split ${outer.title} ${outer.startTime} - ${outer.endTime} around ${inner.title} ${inner.startTime} - ${inner.endTime}`,
+      });
+      changed = true;
+      break;
+    }
+  }
+}
 
 export function scheduleDay(
   fixedEvents: FixedEvent[],
@@ -889,16 +970,37 @@ export function scheduleDay(
       logs.push({ module: "Scheduler", message: `✓ Fixed hallucinated duration for ${event.title}: derived start ${event.startTime}` });
     }
 
-    // Clamp past fixed events to dayStart
-    if (adjustedEnd <= dayStart) {
+    // With a real clock, a fixed event that is already over stays where the
+    // user put it: report it instead of silently moving "gym at 7am" to 10:45 PM.
+    // Overnight events (11 PM → 7 AM) end tomorrow, so they are never "over".
+    const crossesMidnight = adjustedEnd < adjustedStart;
+    if (currentTime && !crossesMidnight && adjustedEnd <= currentHour) {
+      unscheduled.push({
+        title: event.title,
+        reason: `${formatTime(adjustedStart)} – ${formatTime(adjustedEnd)} has already passed today`,
+      });
+      event.startTime = undefined;
+      event.endTime = undefined;
+      logs.push({ module: "Scheduler", message: `✗ ${event.title} already passed (${formatTime(adjustedStart)} - ${formatTime(adjustedEnd)})` });
+      continue;
+    }
+    if (currentTime && !crossesMidnight && adjustedStart < currentHour) {
+      // Happening right now — keep the part that is left.
+      adjustedStart = currentHour;
+      event.startTime = formatTime(adjustedStart);
+      logs.push({ module: "Scheduler", message: `✓ ${event.title} is in progress; keeping ${event.startTime} - ${event.endTime}` });
+    }
+
+    // Without a clock, clamp events before the default day start
+    if (!currentTime && adjustedEnd <= dayStart) {
       // Entirely in the past — shift to dayStart
       adjustedStart = dayStart;
       adjustedEnd = dayStart + eventDuration;
       event.startTime = formatTime(adjustedStart);
       event.endTime = formatTime(adjustedEnd);
       logs.push({ module: "Scheduler", message: `✓ Clamped past event ${event.title} to ${event.startTime} - ${event.endTime}` });
-    } else if (adjustedStart < dayStart) {
-      // Partially in the past — clamp start to dayStart
+    } else if (!currentTime && adjustedStart < dayStart) {
+      // Partially before the day start — clamp start to dayStart
       adjustedStart = dayStart;
       event.startTime = formatTime(adjustedStart);
       logs.push({ module: "Scheduler", message: `✓ Clamped start of ${event.title} to ${event.startTime}` });
@@ -941,6 +1043,8 @@ export function scheduleDay(
     logs.push({ module: "Scheduler", message: `✓ Scheduled ${event.title} ${event.startTime} - ${event.endTime}` });
   }
 
+  splitAroundNestedFixed(commitments, logs);
+
   // Rebuild occupied/free after clamping past fixed events
   occupied.length = 0;
   occupied.push(...buildOccupiedTimeline(fixedEvents, protectedMealBlocks, anchorTimes));
@@ -967,12 +1071,7 @@ export function scheduleDay(
       const candidates = generateCandidateSlots(sessionTask, freeWindows, occupied, commitments, placedBlocks, protectedMealBlocks);
 
       if (candidates.length === 0) {
-        const constraintDesc = sessionTask.constraints
-          .map(c => `${c.type}${c.target ? ` ${c.target}` : ""}`)
-          .join(", ");
-        const reason = constraintDesc
-          ? `no free window satisfies constraints: ${constraintDesc}`
-          : "no free window with enough duration";
+        const reason = unscheduledReason(sessionTask, freeWindows);
         unscheduled.push({
           title: sessionTask.title,
           reason,

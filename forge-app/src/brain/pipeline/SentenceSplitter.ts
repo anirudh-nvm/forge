@@ -38,24 +38,29 @@ function splitConjunctions(sentence: string): string[] {
   return result;
 }
 
+// "groceries after work": "work" is where the task sits, not a second task.
+const RELATION_BEFORE = /\b(?:after|before|until|till|by|following|around|during)\s+(?:my\s+|the\s+)?$/i;
+
 function splitMultiEntity(sentence: string): string[] {
   const entities = extractEntities(sentence).filter(
-    (m) => !ANCHOR_ENTITIES.has(m.normalized)
+    (m) =>
+      !ANCHOR_ENTITIES.has(m.normalized) &&
+      !RELATION_BEFORE.test(sentence.slice(0, m.start))
   );
 
   if (entities.length <= 1) return [sentence];
 
   const parts: string[] = [];
-  let lastEnd = 0;
+  let segmentStart: number | null = null;
 
   for (let i = 0; i < entities.length; i++) {
-    const isAdjacent = entities[i].start - (i > 0 ? entities[i - 1].end : -Infinity) <= 1;
-    if (i === 0 || !isAdjacent) {
-      if (lastEnd > 0) parts.push(sentence.slice(lastEnd, entities[i].start).trim());
-      lastEnd = entities[i].start;
-    }
+    const isAdjacent = i > 0 && entities[i].start - entities[i - 1].end <= 1;
+    if (isAdjacent) continue;
+    // Text before the first activity belongs to it ("i have gym ...").
+    if (segmentStart !== null) parts.push(sentence.slice(segmentStart, entities[i].start).trim());
+    segmentStart = i === 0 ? 0 : entities[i].start;
   }
-  parts.push(sentence.slice(lastEnd).trim());
+  parts.push(sentence.slice(segmentStart ?? 0).trim());
 
   return parts.filter(Boolean);
 }

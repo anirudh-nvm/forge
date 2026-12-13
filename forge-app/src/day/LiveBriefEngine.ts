@@ -2,6 +2,7 @@ import type { DayState, CommitmentRef, RecoveryRef } from "./DayStateTypes";
 import type { TodayPlan } from "../types/todayPlan";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import { timeToMinutes } from "./DayStateEngine";
+import { isKept } from "../types/commitment";
 
 export interface LiveBrief {
   headline: string;
@@ -9,8 +10,19 @@ export interface LiveBrief {
   cta?: { label: string; action?: string };
 }
 
-function getUserName(plan: TodayPlan): string {
-  return plan.summary.find((s) => s.includes("good morning"))?.split(",")[1]?.trim() || "there";
+
+function greeting(now: Date): string {
+  const h = now.getHours();
+  if (h < 12) return "good morning";
+  if (h < 17) return "good afternoon";
+  return "good evening";
+}
+
+function formatRemaining(mins: number): string {
+  if (mins < 60) return `${mins} minute${mins !== 1 ? "s" : ""} remaining.`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h}h ${m}m remaining.` : `${h} hour${h !== 1 ? "s" : ""} remaining.`;
 }
 
 function getReminderLines(
@@ -36,21 +48,23 @@ function getReminderLines(
 export function generateLiveBrief(
   state: DayState,
   plan: TodayPlan,
-  personality: MentorPersonality = "supportive"
+  personality: MentorPersonality = "supportive",
+  userName?: string | null
 ): LiveBrief {
-  const name = getUserName(plan);
+  const name = userName?.trim() || "there";
 
   switch (state.phase) {
     case "before_day": {
       const next = state.nextCommitment;
+      const hello = greeting(new Date());
       if (next) {
         return {
-          headline: `good morning, ${name}.`,
+          headline: `${hello}, ${name}.`,
           subheadline: `first up: ${next.title} at ${next.startTime}`,
         };
       }
       return {
-        headline: `good morning, ${name}.`,
+        headline: `${hello}, ${name}.`,
         subheadline: "no commitments today. enjoy the space.",
       };
     }
@@ -81,10 +95,10 @@ export function generateLiveBrief(
       const current = state.currentCommitment!;
       const endMins = timeToMinutes(current.endTime);
       const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
-      const remaining = endMins - nowMins;
+      const remaining = Math.max(0, endMins - nowMins);
       return {
         headline: `you're in ${current.title}.`,
-        subheadline: `${remaining} minute${remaining !== 1 ? "s" : ""} remaining.`,
+        subheadline: formatRemaining(remaining),
       };
     }
 
@@ -103,7 +117,7 @@ export function generateLiveBrief(
     }
 
     case "day_complete": {
-      const completedCount = state.currentCommitment ? 1 : 0;
+      const completedCount = plan.commitments.filter(isKept).length;
       return {
         headline: "day complete.",
         subheadline: `${completedCount} commitment${completedCount !== 1 ? "s" : ""} kept.`,
