@@ -42,24 +42,41 @@ function parseTimeToken(token: string): { hour: number; period?: string } | null
   return null;
 }
 
+type TimeToken = { hour: number; period?: string };
+
+function to24(token: TimeToken): number {
+  const label = formatHour(token.hour, token.period);
+  const [, h, p] = label.match(/^(\d{1,2}):00 (AM|PM)$/)!;
+  const hour = parseInt(h, 10) % 12;
+  return p === "PM" ? hour + 12 : hour;
+}
+
+/**
+ * A range like "9 to 5" has no am/pm. Unqualified hours default to PM,
+ * which would make the start land after the end (9 PM → 5 PM). When that
+ * happens the start must be morning, so read it as AM.
+ */
+function applyRange(result: TimeResult, s: TimeToken | null, e: TimeToken | null): void {
+  let start = s;
+  if (start && e && !start.period && start.hour >= 1 && start.hour <= 11) {
+    if (start.hour + 12 >= to24(e)) start = { ...start, period: "AM" };
+  }
+  if (start) result.startTime = formatHour(start.hour, start.period);
+  if (e) result.endTime = formatHour(e.hour, e.period);
+}
+
 export function extractTimes(text: string): TimeResult {
   const result: TimeResult = {};
 
   const fromTo = text.match(/(?:from|between)\s+(\S+)\s+(?:to|and|until|till)\s+(\S+)/i);
   if (fromTo) {
-    const s = parseTimeToken(fromTo[1]);
-    const e = parseTimeToken(fromTo[2]);
-    if (s) result.startTime = formatHour(s.hour, s.period);
-    if (e) result.endTime = formatHour(e.hour, e.period);
+    applyRange(result, parseTimeToken(fromTo[1]), parseTimeToken(fromTo[2]));
     return result;
   }
 
   const hyphen = text.match(/(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)\s*-\s*(\d{1,2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)/i);
   if (hyphen) {
-    const s = parseTimeToken(hyphen[1]);
-    const e = parseTimeToken(hyphen[2]);
-    if (s) result.startTime = formatHour(s.hour, s.period);
-    if (e) result.endTime = formatHour(e.hour, e.period);
+    applyRange(result, parseTimeToken(hyphen[1]), parseTimeToken(hyphen[2]));
     return result;
   }
 

@@ -96,9 +96,10 @@ describe("MemoryWindow", () => {
     mockTrustScore = {
       current: 61,
       history: [
-        { timestamp: daysAgo(2), change: 3, reason: "completed gym" },
-        { timestamp: daysAgo(1), change: 2, reason: "completed dsa" },
+        { sessionId: "gym", outcome: "completed", isProtected: false, trustChange: 3, timestamp: daysAgo(2) },
+        { sessionId: "dsa", outcome: "completed", isProtected: false, trustChange: 2, timestamp: daysAgo(1) },
       ],
+      stage: "new",
     };
     const result = await getLastNDays(7);
     expect(result.trustHistory).toHaveLength(2);

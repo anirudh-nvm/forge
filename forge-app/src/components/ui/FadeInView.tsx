@@ -1,4 +1,4 @@
-import { useEffect, useRef, ReactNode } from "react";
+import { useEffect, useState, ReactNode } from "react";
 import { Animated, StyleSheet, ViewStyle } from "react-native";
 
 type Props = {
@@ -14,8 +14,8 @@ export default function FadeInView({
   delay = 0,
   duration = 400,
 }: Props) {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(8)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [translateY] = useState(() => new Animated.Value(8));
 
   useEffect(() => {
     Animated.parallel([

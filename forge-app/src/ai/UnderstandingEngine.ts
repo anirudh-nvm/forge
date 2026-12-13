@@ -47,6 +47,3 @@ export function resolveWithAnswer(
   const annotated = `${input} ${answer}`.trim();
   return processIntent(annotated, plan);
 }
-
-export { understandIntent, validateIntent, applyIntent, buildConversationalResponse };
-export type { Intent, IntentResolution, ApplyResult, ConversationalResponse };

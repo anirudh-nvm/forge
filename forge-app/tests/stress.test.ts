@@ -264,6 +264,28 @@ describe("Sprint C2 Stress Suite", () => {
       expect(result.todayPlan.timeline.some(t => t.kind === "recovery")).toBe(true);
     });
 
+    it("places a rich day sensibly around college, recovery and dinner", async () => {
+      const result = await generatePlan({
+        conversation: "college from 9 to 5. i want to decompress right after college. finish cat before sleeping. dsa after lunch. don't interrupt dinner.",
+        priorities: ["studies"],
+        currentTime: new Date("2026-08-11T09:00:00"),
+      });
+      const commitments = result.todayPlan.timeline.filter(t => t.kind === "commitment");
+      const at = (title: string) => commitments.find(c => c.title === title)!;
+
+      // "after college" is a reference point, not a second College block
+      expect(commitments.filter(c => c.title === "College")).toHaveLength(1);
+      expect(at("College").endTime).toBe("5:00 PM");
+
+      // DSA goes after college's recovery block, not pushed past dinner
+      const recovery = result.todayPlan.timeline.find(t => t.kind === "recovery")!;
+      expect(recovery.startTime).toBe("5:00 PM");
+      expect(at("DSA Practice").startTime).toBe("5:30 PM");
+
+      // "before sleeping" lands after dinner, as wind-down
+      expect(at("CAT Prep").startTime).toBe("9:00 PM");
+    });
+
     it("produces deterministic output across runs", async () => {
       const input = {
         conversation: "college till 2. finish cat before sleeping. dsa after lunch.",

@@ -8,13 +8,17 @@ export function useDayState(plan: TodayPlan | null): DayState {
     getCurrentDayState(plan, new Date())
   );
 
+  // When the plan changes, recompute immediately during render
+  // (React's recommended alternative to setState inside an effect).
+  const [prevPlan, setPrevPlan] = useState(plan);
+  if (plan !== prevPlan) {
+    setPrevPlan(plan);
+    setState(getCurrentDayState(plan, new Date()));
+  }
+
   const updateState = useCallback(() => {
     setState(getCurrentDayState(plan, new Date()));
   }, [plan]);
-
-  useEffect(() => {
-    updateState();
-  }, [updateState]);
 
   useEffect(() => {
     if (!plan) return;

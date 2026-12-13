@@ -45,20 +45,18 @@ export default function ReflectionScreen() {
   const [reflection, setReflection] = useState<DailyReflection | null>(null);
   const [userResponse, setUserResponse] = useState("");
   const [followUp, setFollowUp] = useState<string | null>(null);
-  const [stage, setStage] = useState<"loading" | "summary" | "input" | "followUp" | "done">("loading");
-  const [isGenerating, setIsGenerating] = useState(false);
+  // Decide up front whether an AI summary will be generated, so the mount
+  // effect only starts async work and never sets state synchronously.
+  const [canGenerate] = useState(() => !!todayPlan && ai.client.isConfigured());
+  const [stage, setStage] = useState<"loading" | "summary" | "input" | "followUp" | "done">(
+    () => (canGenerate ? "loading" : "summary")
+  );
+  const [isGenerating, setIsGenerating] = useState(canGenerate);
 
-  useEffect(() => {
-    generateSummary();
-  }, []);
+  /** Builds today's reflection. Pure async work: sets no state itself. */
+  async function generateSummary(): Promise<DailyReflection | null> {
+    if (!todayPlan) return null;
 
-  async function generateSummary() {
-    if (!todayPlan || !ai.client.isConfigured()) {
-      setStage("summary");
-      return;
-    }
-
-    setIsGenerating(true);
     try {
       const input: DaySummaryInput = {
         date: new Date().toISOString().split("T")[0],
@@ -75,22 +73,31 @@ export default function ReflectionScreen() {
         chat: (params) => ai.client.chat(params),
       });
 
-      const newReflection: DailyReflection = {
+      return {
         id: `refl_${Date.now()}`,
         date: input.date,
         ...stats,
         aiSummary,
         savedAt: new Date().toISOString(),
       };
-
-      setReflection(newReflection);
-      setStage("summary");
     } catch {
-      setStage("summary");
-    } finally {
-      setIsGenerating(false);
+      return null;
     }
   }
+
+  useEffect(() => {
+    if (!canGenerate) return;
+    let cancelled = false;
+    generateSummary().then((result) => {
+      if (cancelled) return;
+      if (result) setReflection(result);
+      setStage("summary");
+      setIsGenerating(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSubmitResponse() {
     if (!userResponse.trim() || !reflection || !ai.client.isConfigured()) {

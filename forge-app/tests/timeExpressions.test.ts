@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { extractConstraints } from "../src/brain/pipeline/ConstraintExtractor";
 import { detectDayExpression, isForToday } from "../src/brain/pipeline/TimeExpressions";
 import { preprocessConversation } from "../src/brain/Preprocessor";
+import { extractTimes } from "../src/brain/pipeline/TimeExtractor";
 
 describe("Time Expressions", () => {
   describe("day detection", () => {
@@ -89,6 +90,44 @@ describe("Time Expressions", () => {
       });
       expect(output.extractedItems.some(i => i.name === "Gym")).toBe(true);
       expect(output.deferredItems).toHaveLength(0);
+    });
+  });
+
+  describe("time ranges without am/pm", () => {
+    it("reads 'from 9 to 5' as a working day, not 9 PM to 5 PM", () => {
+      expect(extractTimes("college from 9 to 5")).toEqual({ startTime: "9:00 AM", endTime: "5:00 PM" });
+    });
+
+    it("reads a hyphenated range the same way", () => {
+      expect(extractTimes("college 10-2")).toEqual({ startTime: "10:00 AM", endTime: "2:00 PM" });
+    });
+
+    it("keeps an afternoon range in the afternoon", () => {
+      expect(extractTimes("lab from 2 to 4")).toEqual({ startTime: "2:00 PM", endTime: "4:00 PM" });
+    });
+
+    it("respects an explicit period on the start", () => {
+      expect(extractTimes("shift from 9pm to 5")).toEqual({ startTime: "9:00 PM", endTime: "5:00 PM" });
+    });
+  });
+
+  describe("constraint reference points", () => {
+    it("does not turn 'after college' into a second College task", () => {
+      const { output } = preprocessConversation({
+        conversation: "college from 9 to 5. i want to decompress right after college.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T09:00:00"),
+      });
+      expect(output.extractedItems.filter(i => i.name === "College")).toHaveLength(1);
+    });
+
+    it("still finds the activity when it names a reference point", () => {
+      const { output } = preprocessConversation({
+        conversation: "dsa after lunch.",
+        priorities: [],
+        currentTime: new Date("2026-08-11T09:00:00"),
+      });
+      expect(output.extractedItems.map(i => i.name)).toEqual(["DSA Practice"]);
     });
   });
 });

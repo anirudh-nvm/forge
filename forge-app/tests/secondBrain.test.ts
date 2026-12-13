@@ -40,7 +40,7 @@ function makeContext(overrides: Partial<SecondBrainContext> = {}): SecondBrainCo
       },
       lastBuilt: "2026-08-14T00:00:00Z",
     },
-    trust: { current: 50, history: [] },
+    trust: { stage: "new", current: 50, history: [] },
     upcomingDeadlines: [],
     ...overrides,
   };
@@ -144,7 +144,7 @@ describe("SecondBrain", () => {
       ];
 
       const ctx = makeContext({
-        trust: { current: 30, history },
+        trust: { stage: "new", current: 30, history },
       });
 
       const notices = secondBrainScan(ctx);
@@ -162,7 +162,7 @@ describe("SecondBrain", () => {
       ];
 
       const ctx = makeContext({
-        trust: { current: 70, history },
+        trust: { stage: "new", current: 70, history },
       });
 
       const notices = secondBrainScan(ctx);
@@ -199,7 +199,7 @@ describe("SecondBrain", () => {
         upcomingDeadlines: [
           { title: "Close Deadline", date: new Date("2026-08-16") },
         ],
-        trust: { current: 50, history: [
+        trust: { stage: "new", current: 50, history: [
           { sessionId: "s1", outcome: "skipped" as const, isProtected: true, trustChange: -4, timestamp: new Date("2026-08-10") },
           { sessionId: "s2", outcome: "skipped" as const, isProtected: true, trustChange: -4, timestamp: new Date("2026-08-11") },
           { sessionId: "s3", outcome: "skipped" as const, isProtected: true, trustChange: -4, timestamp: new Date("2026-08-12") },
