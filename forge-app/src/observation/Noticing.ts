@@ -20,8 +20,15 @@ import type { Observation, ObservationStatus, SupportingEvent } from "./Observat
 export const WINDOW_DAYS = 28;
 export const CONFIDENCE_GATE = 0.8;
 export const RECENCY_DAYS = 14;
-/** A pattern has to show up on this many different days. */
+/** A pattern has to show up on this many different days... */
 const MIN_DAYS = 7;
+/** ...and hold over at least two weeks ("repeated pattern over weeks"). */
+const MIN_SPAN_DAYS = 14;
+
+function overWeeks(dates: string[]): boolean {
+  const unique = [...new Set(dates)].sort();
+  return unique.length >= MIN_DAYS && daysBetween(unique[0], unique[unique.length - 1]) >= MIN_SPAN_DAYS;
+}
 
 export type ObservationMemory = Record<string, { status: ObservationStatus; discussedAt?: string }>;
 
@@ -104,7 +111,7 @@ export function noticeFrom(
     byTitle.set(a.title, [...(byTitle.get(a.title) ?? []), a]);
   }
   for (const [title, list] of byTitle) {
-    if (new Set(list.map((a) => a.date)).size < MIN_DAYS) continue;
+    if (!overWeeks(list.map((a) => a.date))) continue;
     const kept = list.filter((a) => a.kept).length;
     const rate = kept / list.length;
     const name = title.toLowerCase();
@@ -144,7 +151,7 @@ export function noticeFrom(
       }
     }
     const kept = toward.filter((a) => a.kept).length;
-    if (new Set(toward.map((a) => a.date)).size >= MIN_DAYS && kept / Math.max(1, toward.length) >= 0.7) {
+    if (overWeeks(toward.map((a) => a.date)) && kept / Math.max(1, toward.length) >= 0.7) {
       found.push(
         observation(
           `identity:${direction.toLowerCase()}`,

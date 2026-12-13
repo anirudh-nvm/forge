@@ -11,6 +11,7 @@ import { isKept } from "../types/commitment";
 import type { Experiment } from "../memory/ExperimentTypes";
 import { attemptsFrom, baseTitle, findTimingInsight, type PastDay } from "../learning/TimingLearning";
 import { areasFor, servesDirection } from "../identity/IdentityLink";
+import { titlesNotToPropose } from "../learning/LearningFlow";
 
 export type WeeklyLetter = {
   /** Last day the letter covers (YYYY-MM-DD). */
@@ -212,7 +213,8 @@ export function writeWeeklyLetter(input: LetterInput): WeeklyLetter | null {
 
   // One thing noticed: the strongest evidence wins.
   const history = days.filter((d) => d.date >= shiftDate(today, -28) && d.date < today);
-  const timing = findTimingInsight(attemptsFrom(history));
+  // Only promise an experiment Forge would really offer.
+  const timing = findTimingInsight(attemptsFrom(history), titlesNotToPropose(experiments, today));
   const timingNotice: Notice | null = timing
     ? {
         text: `${timing.title.toLowerCase()} went better in the ${timing.to} (${timing.toKept} of ${timing.toTotal}) than in the ${timing.from} (${timing.fromKept} of ${timing.fromTotal}).`,

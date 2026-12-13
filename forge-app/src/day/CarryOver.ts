@@ -1,6 +1,7 @@
 import type { TodayPlan } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import { parseTimeToMinutes as timeToMinutes } from "../utils/timeUtils";
+import { extractEntities } from "../brain/pipeline/EntityExtractor";
 
 /**
  * A promise from an earlier day that wasn't kept and wasn't let go.
@@ -84,3 +85,15 @@ export function carryOverText(items: CarriedPromise[]): string {
     .map((i) => `${(i.label ?? i.title).toLowerCase()} for ${i.minutes} minutes`)
     .join(". ");
 }
+
+/**
+ * The carried promises still worth adding once the user has described today.
+ * Anything they mention again ("read for 30 min before bed") is already in
+ * today's plan; adding the carried copy too would plan it twice.
+ */
+export function stillCarried(items: CarriedPromise[], message: string): CarriedPromise[] {
+  const lower = message.toLowerCase();
+  const mentioned = new Set(extractEntities(message).map((e) => e.normalized.toLowerCase()));
+  return items.filter((i) => !mentioned.has(i.title.toLowerCase()) && !(i.label && lower.includes(i.label.toLowerCase())));
+}
+
