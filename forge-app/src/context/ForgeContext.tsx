@@ -18,6 +18,8 @@ import * as MemoryEngine from "../memory/MemoryEngine";
 import * as BeliefsEngine from "../memory/BeliefsEngine";
 import { unkeptPromises } from "../day/CarryOver";
 import { loadPreferredWindows } from "../learning/LearningFlow";
+import * as IdentityEngine from "../identity/IdentityEngine";
+import { normalizeDirection } from "../identity/IdentityLink";
 import {
   checkLifecycleState,
   archiveYesterday,
@@ -76,6 +78,9 @@ type ForgeContextType = ForgeState & {
   completeSession: (outcome: SessionOutcome) => void;
   /** Records what got in the way of the current session's promise. */
   recordMissReason: (reason: MissReason) => void;
+  /** Who the user is becoming, in their words ("interview ready"); null until they say. */
+  lifeDirection: string | null;
+  setLifeDirection: (text: string) => Promise<void>;
   generateTodayPlan: (conversation: string) => Promise<import("../brain/types").BrainOutput>;
   adjustPlan: (adjustment: Adjustment) => void;
   adjustFromText: (text: string) => Promise<AdjustFromTextResult>;
@@ -104,6 +109,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
   const [priorities, setPriorities] = useState<string[]>([]);
   const [personality, setPersonality] = useState<MentorPersonality>("supportive");
   const [todayPlan, setTodayPlan] = useState<TodayPlan | null>(null);
+  const [lifeDirection, setLifeDirectionState] = useState<string | null>(null);
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
   const [completedCommitments, setCompletedCommitments] = useState<string[]>([]);
   const [isLoading, setLoading] = useState(false);
@@ -134,6 +140,9 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
           StorageEngine.loadPersonality(),
           StorageEngine.loadTodayPlan(),
         ]);
+
+        await IdentityEngine.loadIdentity().catch(() => {});
+        setLifeDirectionState(IdentityEngine.getCurrentLifeDirection()?.title ?? null);
 
         if (savedTrust) setTrustScore(savedTrust);
         if (savedName) setUserName(savedName);
@@ -346,6 +355,18 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
       prev ? { ...prev, status: "completed", outcome } : null
     );
   }, [currentSession, trustScore, todayPlan]);
+
+  const setLifeDirection = useCallback(async (text: string) => {
+    const title = normalizeDirection(text);
+    if (!title) return;
+    await IdentityEngine.loadIdentity().catch(() => {});
+    const direction = IdentityEngine.setCurrentLifeDirection(title);
+    setLifeDirectionState(direction.title);
+    const profile = await StorageEngine.loadUserProfile().catch(() => null);
+    if (profile && profile.lifeDirectionId !== direction.id) {
+      await StorageEngine.saveUserProfile({ ...profile, lifeDirectionId: direction.id }).catch(() => {});
+    }
+  }, []);
 
   const recordMissReason = useCallback((reason: MissReason) => {
     if (!currentSession) return;
@@ -593,6 +614,8 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         setLoading,
         completeSession,
         recordMissReason,
+        lifeDirection,
+        setLifeDirection,
         generateTodayPlan,
         adjustPlan,
         adjustFromText,

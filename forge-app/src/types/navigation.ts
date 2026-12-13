@@ -10,6 +10,7 @@ export type RootStackParamList = {
   OnboardingWelcome: undefined;
   OnboardingName: undefined;
   OnboardingLifeSeason: undefined;
+  OnboardingDirection: undefined;
   OnboardingPriorities: undefined;
   OnboardingPersonality: undefined;
   OnboardingReady: undefined;

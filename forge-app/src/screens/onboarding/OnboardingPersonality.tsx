@@ -31,7 +31,7 @@ export default function OnboardingPersonality() {
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <FadeInView delay={100}>
-          <Text style={styles.step}>step 4 of 4</Text>
+          <Text style={styles.step}>step 5 of 5</Text>
         </FadeInView>
 
         <FadeInView delay={200}>

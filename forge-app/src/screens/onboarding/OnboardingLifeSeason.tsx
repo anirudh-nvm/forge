@@ -27,14 +27,14 @@ export default function OnboardingLifeSeason() {
 
   const handleSelect = (season: LifeSeason) => {
     updateData({ lifeSeason: season });
-    navigation.navigate("OnboardingPriorities");
+    navigation.navigate("OnboardingDirection");
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <FadeInView delay={100}>
-          <Text style={styles.step}>step 2 of 4</Text>
+          <Text style={styles.step}>step 2 of 5</Text>
         </FadeInView>
 
         <FadeInView delay={200}>

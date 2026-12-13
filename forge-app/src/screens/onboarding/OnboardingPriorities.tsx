@@ -85,7 +85,7 @@ export default function OnboardingPriorities() {
           showsVerticalScrollIndicator={false}
         >
           <FadeInView delay={100}>
-            <Text style={styles.step}>step 3 of 4</Text>
+            <Text style={styles.step}>step 4 of 5</Text>
           </FadeInView>
 
           <FadeInView delay={200}>

@@ -24,6 +24,7 @@ import ReflectionScreen from "./src/screens/ReflectionScreen";
 import OnboardingWelcome from "./src/screens/onboarding/OnboardingWelcome";
 import OnboardingName from "./src/screens/onboarding/OnboardingName";
 import OnboardingLifeSeason from "./src/screens/onboarding/OnboardingLifeSeason";
+import OnboardingDirection from "./src/screens/onboarding/OnboardingDirection";
 import OnboardingPriorities from "./src/screens/onboarding/OnboardingPriorities";
 import OnboardingPersonality from "./src/screens/onboarding/OnboardingPersonality";
 import OnboardingReady from "./src/screens/onboarding/OnboardingReady";
@@ -93,6 +94,7 @@ export default function App() {
             <Stack.Screen name="OnboardingWelcome" component={OnboardingWelcome} />
             <Stack.Screen name="OnboardingName" component={OnboardingName} />
             <Stack.Screen name="OnboardingLifeSeason" component={OnboardingLifeSeason} />
+            <Stack.Screen name="OnboardingDirection" component={OnboardingDirection} />
             <Stack.Screen name="OnboardingPriorities" component={OnboardingPriorities} />
             <Stack.Screen name="OnboardingPersonality" component={OnboardingPersonality} />
             <Stack.Screen name="OnboardingReady" component={OnboardingReady} />

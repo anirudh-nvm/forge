@@ -88,6 +88,21 @@ export function createLifeDirection(params: {
   return lifeDirection;
 }
 
+/**
+ * Sets who the user is becoming, in their words. Updates the current
+ * direction rather than adding another, so there is always one answer.
+ */
+export function setCurrentLifeDirection(title: string): LifeDirection {
+  const current = data.lifeDirections[0];
+  if (current) {
+    current.title = title;
+    current.updatedAt = nowStr();
+    persist();
+    return current;
+  }
+  return createLifeDirection({ title, description: "" });
+}
+
 export function createGoal(params: {
   lifeDirectionId: string;
   title: string;

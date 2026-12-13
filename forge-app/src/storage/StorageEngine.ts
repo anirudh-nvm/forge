@@ -64,6 +64,7 @@ const KEYS = {
   LAST_ACTIVE_DATE: "forge:last_active_date",
   DAY_ARCHIVES: "forge:day_archives",
   CARRY_OVER: "forge:carry_over",
+  DIRECTION_SKIPPED_AT: "forge:direction_skipped_at",
   TIMELINE: "forge:timeline",
   EXPERIMENTS: "forge:experiments",
   PLANNING_PROFILE: "forge:planning_profile",
@@ -173,6 +174,14 @@ export class StorageEngine {
   static async loadCarryOver(): Promise<CarriedPromise[]> {
     const data = await AsyncStorage.getItem(KEYS.CARRY_OVER);
     return data ? JSON.parse(data) : [];
+  }
+
+  static async saveDirectionSkippedAt(iso: string): Promise<void> {
+    await AsyncStorage.setItem(KEYS.DIRECTION_SKIPPED_AT, iso);
+  }
+
+  static async loadDirectionSkippedAt(): Promise<string | null> {
+    return AsyncStorage.getItem(KEYS.DIRECTION_SKIPPED_AT);
   }
 
   static async clearCarryOver(): Promise<void> {

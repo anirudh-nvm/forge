@@ -50,6 +50,7 @@ import type { Prediction } from "../memory/PredictionEngine";
 import type { HigherSelfMessage } from "../memory/HigherSelf";
 import { carryOverQuestion, carryOverText, type CarriedPromise } from "../day/CarryOver";
 import { StorageEngine } from "../storage/StorageEngine";
+import { DIRECTION_SUGGESTIONS, normalizeDirection } from "../identity/IdentityLink";
 import {
   acceptProposal,
   declineProposal,
@@ -57,6 +58,9 @@ import {
   resolveExperiment,
   type LearningPrompt,
 } from "../learning/LearningFlow";
+
+// After "not now", don't ask who they're becoming again for a week.
+const DIRECTION_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
 function learningChoiceLabels(prompt: LearningPrompt): [string, string] {
   return prompt.kind === "proposal" ? ["try it", "not now"] : ["keep it", "go back"];
@@ -74,6 +78,7 @@ type ArrivalPhase =
   | "energy_ask"
   | "energy_ack"
   | "yesterday_ref"
+  | "direction_ask"
   | "carry_ask"
   | "learn_ask"
   | "planning_ask"
@@ -90,7 +95,7 @@ const ENERGY_OPTIONS: { label: string; level: EnergyLevel }[] = [
 
 export default function ConversationScreen() {
   const navigation = useNavigation<Nav>();
-  const { generateTodayPlan, userName } = useForge();
+  const { generateTodayPlan, userName, lifeDirection, setLifeDirection } = useForge();
   const [phase, setPhase] = useState<ArrivalPhase>("greeting");
   const [inputText, setInputText] = useState("");
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -106,6 +111,8 @@ export default function ConversationScreen() {
   // Yesterday's unkept promises, offered back once; only planned if the user says so.
   const [carried, setCarried] = useState<CarriedPromise[]>([]);
   const [carryText, setCarryText] = useState("");
+  const [directionSuggestions, setDirectionSuggestions] = useState<string[]>(DIRECTION_SUGGESTIONS.other);
+  const [directionSnoozed, setDirectionSnoozed] = useState(false);
   // At most one thing Forge learned from past days, offered as a choice.
   const [learning, setLearning] = useState<LearningPrompt | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -125,6 +132,10 @@ export default function ConversationScreen() {
 
       const owed = await StorageEngine.loadCarryOver().catch(() => [] as CarriedPromise[]);
       setCarried(owed);
+      const profile = await StorageEngine.loadUserProfile().catch(() => null);
+      if (profile?.lifeSeason) setDirectionSuggestions(DIRECTION_SUGGESTIONS[profile.lifeSeason]);
+      const skippedAt = await StorageEngine.loadDirectionSkippedAt().catch(() => null);
+      setDirectionSnoozed(!!skippedAt && Date.now() - Date.parse(skippedAt) < DIRECTION_SNOOZE_MS);
       const prompt = await loadLearningPrompt(new Date().toISOString().split("T")[0]).catch(() => null);
       setLearning(prompt);
 
@@ -197,9 +208,9 @@ export default function ConversationScreen() {
           { role: "forge", text: referenceContext.yesterdayMessage! },
         ]);
 
-        setTimeout(askAboutCarried, 2000);
+        setTimeout(askAboutDirection, 2000);
       } else {
-        askAboutCarried();
+        askAboutDirection();
       }
     }, 1200);
   };
@@ -207,6 +218,37 @@ export default function ConversationScreen() {
   const askPlanning = (text = "walk me through today.") => {
     setPhase("planning_ask");
     setChatHistory((prev) => [...prev, { role: "forge", text }]);
+  };
+
+  // Asked once, for anyone who hasn't said who they're becoming (onboarding
+  // asks it now, but earlier users never answered it).
+  const askAboutDirection = () => {
+    if (lifeDirection || directionSnoozed) {
+      askAboutCarried();
+      return;
+    }
+    setPhase("direction_ask");
+    setChatHistory((prev) => [
+      ...prev,
+      { role: "forge", text: "one question before we plan: who are you trying to become right now? one line is enough." },
+    ]);
+  };
+
+  const handleDirection = async (text: string | null) => {
+    const direction = text ? normalizeDirection(text) : "";
+    setInputText("");
+    if (direction) {
+      await setLifeDirection(direction);
+      setChatHistory((prev) => [
+        ...prev,
+        { role: "user", text: direction },
+        { role: "forge", text: `got it. i'll connect your days to becoming ${direction}.` },
+      ]);
+    } else {
+      await StorageEngine.saveDirectionSkippedAt(new Date().toISOString()).catch(() => {});
+      setChatHistory((prev) => [...prev, { role: "user", text: "not now" }]);
+    }
+    askAboutCarried();
   };
 
   const askAboutCarried = () => {
@@ -267,6 +309,10 @@ export default function ConversationScreen() {
   };
 
   const handleSend = async () => {
+    if (phase === "direction_ask") {
+      if (inputText.trim()) await handleDirection(inputText);
+      return;
+    }
     if (!inputText.trim() && !selectedImage && !recordedUri) return;
 
     const userMessage = inputText.trim();
@@ -445,6 +491,21 @@ export default function ConversationScreen() {
           </FadeInView>
         )}
 
+        {phase === "direction_ask" && (
+          <FadeInView delay={200} style={styles.energyContainer}>
+            <View style={styles.energyRow}>
+              {directionSuggestions.map((d) => (
+                <Pressable key={d} style={styles.energyButton} onPress={() => handleDirection(d)}>
+                  <Text style={styles.energyText}>{d}</Text>
+                </Pressable>
+              ))}
+              <Pressable style={styles.energyButton} onPress={() => handleDirection(null)}>
+                <Text style={styles.energyText}>not now</Text>
+              </Pressable>
+            </View>
+          </FadeInView>
+        )}
+
         {phase === "carry_ask" && (
           <FadeInView delay={200} style={styles.energyContainer}>
             <View style={styles.energyRow}>
@@ -498,7 +559,7 @@ export default function ConversationScreen() {
           </FadeInView>
         )}
 
-        {(phase === "planning_ask" || isClarifying) && (
+        {(phase === "planning_ask" || phase === "direction_ask" || isClarifying) && (
           <FadeInView delay={200} style={styles.footer}>
             <View style={styles.inputBar}>
               <Pressable style={styles.iconButton} onPress={handleCameraCapture}>
@@ -626,6 +687,7 @@ const styles = StyleSheet.create({
   },
   energyRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     gap: 8,
   },
