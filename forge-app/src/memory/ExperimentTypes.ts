@@ -22,6 +22,10 @@ export interface Experiment {
   notes: string[];
   createdAt: string;
   closedAt?: string;
+  /** For timing experiments: the time of day being tried. */
+  window?: "morning" | "afternoon" | "evening";
+  /** Set when the user chose to keep a finished experiment's change. */
+  adopted?: boolean;
 }
 
 export interface ExperimentSummary {

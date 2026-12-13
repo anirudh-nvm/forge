@@ -28,7 +28,7 @@ import { buildIdentityCard, buildSessionStreak } from "../intelligence/Intellige
 import { addTaskCheckIn } from "../ai/ConversationThreadEngine";
 import type { IdentityProgress } from "../identity/IdentityTypes";
 import type { TaskCheckInResponse } from "../types/companion";
-import { displayTitle } from "../types/commitment";
+import { displayTitle, MISS_REASONS, missReasonReply } from "../types/commitment";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Session">;
 
@@ -38,6 +38,7 @@ export default function SessionScreen() {
     currentSession,
     isLoading,
     completeSession,
+    recordMissReason,
     trustScore,
     recoveryMessage,
     resumeAbandonedSession,
@@ -169,6 +170,63 @@ export default function SessionScreen() {
     </View>
   );
 
+  const missed = currentSession.outcome === "notCompleted" || currentSession.outcome === "skipped";
+
+  // After a promise isn't kept Forge asks what happened, once, and learns
+  // from the answer. Failure becomes feedback; skipping the question is fine.
+  const missReasonQuestion = (
+    <View>
+      <Body>what got in the way?</Body>
+      <View style={{ height: Spacing.lg }} />
+      {MISS_REASONS.map(({ reason, label }) => (
+        <View key={reason}>
+          <Button title={label} onPress={() => recordMissReason(reason)} />
+          <View style={{ height: Spacing.sm }} />
+        </View>
+      ))}
+    </View>
+  );
+
+  const result = currentSession.outcome ? (
+    <View>
+      <Body>{getOutcomeMessage(currentSession.outcome)}</Body>
+
+      {missed && !currentSession.missReason ? (
+        <>
+          <View style={{ height: Spacing.xl }} />
+          {missReasonQuestion}
+          <Button title="Move on" onPress={() => setShowCheckIn(true)} />
+        </>
+      ) : (
+        <>
+          {currentSession.missReason && (
+            <>
+              <View style={{ height: Spacing.lg }} />
+              <Body style={styles.trustMessage}>{missReasonReply(currentSession.missReason)}</Body>
+            </>
+          )}
+
+          <View style={{ height: Spacing.lg }} />
+
+          <Body style={styles.trustMessage}>{getTrustMessage(trustScore.current, trustScore.history)}</Body>
+
+          {streak && (
+            <>
+              <View style={{ height: Spacing.sm }} />
+              <SessionStreak streak={streak} />
+            </>
+          )}
+
+          <View style={{ height: Spacing.xl }} />
+
+          <Button title="Move on" onPress={() => setShowCheckIn(true)} />
+          <View style={{ height: Spacing.sm }} />
+          <Button title="View today's schedule" onPress={() => navigation.navigate("Today")} />
+        </>
+      )}
+    </View>
+  ) : null;
+
   return (
     <Screen>
       <Title>{displayTitle(currentSession)}</Title>
@@ -238,34 +296,9 @@ export default function SessionScreen() {
         </View>
       )}
 
-      {(sessionState === "completed" || (sessionState === "active" && finishingEarly)) && (
-        <View>
-          {currentSession.outcome ? (
-            <View>
-              <Body>{getOutcomeMessage(currentSession.outcome)}</Body>
+      {result}
 
-              <View style={{ height: Spacing.lg }} />
-
-              <Body style={styles.trustMessage}>{getTrustMessage(trustScore.current, trustScore.history)}</Body>
-
-              {streak && (
-                <>
-                  <View style={{ height: Spacing.sm }} />
-                  <SessionStreak streak={streak} />
-                </>
-              )}
-
-              <View style={{ height: Spacing.xl }} />
-
-              <Button title="Move on" onPress={() => setShowCheckIn(true)} />
-              <View style={{ height: Spacing.sm }} />
-              <Button title="View today's schedule" onPress={() => navigation.navigate("Today")} />
-            </View>
-          ) : (
-            outcomeQuestion
-          )}
-        </View>
-      )}
+      {!currentSession.outcome && (sessionState === "completed" || (sessionState === "active" && finishingEarly)) && outcomeQuestion}
 
       {sessionState === "missed" && !currentSession.outcome && (
         <View>

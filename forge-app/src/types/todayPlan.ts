@@ -1,4 +1,4 @@
-import type { Commitment } from "./commitment";
+import type { Commitment, MissReason } from "./commitment";
 import type { TimelineItem } from "./timeline";
 import type { CalendarEvent } from "./calendar";
 import type { NegotiationResult } from "../brain/NegotiationEngine";
@@ -38,6 +38,7 @@ export type Session = {
   actualEnd?: string;
   status: SessionStatus;
   outcome?: SessionOutcome;
+  missReason?: MissReason;
   durationMinutes: number;
   message: string[];
   isProtected: boolean;

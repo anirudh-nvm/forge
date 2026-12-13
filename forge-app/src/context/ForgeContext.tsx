@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect, useMemo, type ReactNode } from "react";
 import type { TodayPlan, Session, SessionOutcome, TrustScore } from "../types/todayPlan";
+import type { MissReason } from "../types/commitment";
 import type { Adjustment } from "../engine/AdjustmentEngine";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import type { CalendarEvent } from "../types/calendar";
@@ -15,6 +16,8 @@ import { explainChanges, formatChangeExplanation } from "../ai/ChangeExplainer";
 import { updateTrustScore } from "../engine/TrustEngine";
 import * as MemoryEngine from "../memory/MemoryEngine";
 import * as BeliefsEngine from "../memory/BeliefsEngine";
+import { unkeptPromises } from "../day/CarryOver";
+import { loadPreferredWindows } from "../learning/LearningFlow";
 import {
   checkLifecycleState,
   archiveYesterday,
@@ -71,6 +74,8 @@ type ForgeContextType = ForgeState & {
   toggleCommitment: (id: string) => void;
   setLoading: (loading: boolean) => void;
   completeSession: (outcome: SessionOutcome) => void;
+  /** Records what got in the way of the current session's promise. */
+  recordMissReason: (reason: MissReason) => void;
   generateTodayPlan: (conversation: string) => Promise<import("../brain/types").BrainOutput>;
   adjustPlan: (adjustment: Adjustment) => void;
   adjustFromText: (text: string) => Promise<AdjustFromTextResult>;
@@ -139,13 +144,19 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         const lifecycleState = await checkLifecycleState(now);
 
         if (!lifecycleState.isSameDay) {
+          // The lifecycle check only loads a plan for the same day, so this
+          // archived nothing: use the saved plan, which is yesterday's.
           await archiveYesterday(
-            lifecycleState.todaysPlan,
+            savedPlan,
             lifecycleState.hasActiveSession && lifecycleState.activeSession
               ? [lifecycleState.activeSession]
               : [],
             savedTrust?.current ?? 50
           );
+          if (lifecycleState.lastActiveDate) {
+            const owed = unkeptPromises(savedPlan, lifecycleState.lastActiveDate);
+            if (owed.length > 0) await StorageEngine.saveCarryOver(owed);
+          }
           await startNewDay();
           setTodayPlan(null);
           setCurrentSession(null);
@@ -336,10 +347,22 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     );
   }, [currentSession, trustScore, todayPlan]);
 
+  const recordMissReason = useCallback((reason: MissReason) => {
+    if (!currentSession) return;
+    const id = currentSession.id;
+    setCurrentSession((prev) => (prev ? { ...prev, missReason: reason } : prev));
+    setTodayPlan((plan) =>
+      plan
+        ? { ...plan, commitments: plan.commitments.map((c) => (c.id === id ? { ...c, missReason: reason } : c)) }
+        : plan
+    );
+  }, [currentSession]);
+
   const generateTodayPlan = useCallback(async (conversation: string) => {
     setLoading(true);
 
-    const { output } = await understand(conversation, priorities, calendarEvents);
+    const windows = await loadPreferredWindows().catch(() => ({}));
+    const { output } = await understand(conversation, priorities, calendarEvents, windows);
     setTodayPlan(output.todayPlan);
 
     const sentence = generateMorningSentence(output.todayPlan, trustScore);
@@ -569,6 +592,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         toggleCommitment,
         setLoading,
         completeSession,
+        recordMissReason,
         generateTodayPlan,
         adjustPlan,
         adjustFromText,
