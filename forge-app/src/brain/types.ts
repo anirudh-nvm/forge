@@ -127,6 +127,12 @@ export interface BrainInput {
   priorities: string[];
   currentTime: Date;
   calendarEvents?: CalendarEvent[];
+  /**
+   * Times of day to prefer for flexible tasks, from experiments the user
+   * accepted. Keyed by lower-case canonical title. Only applies when the user
+   * didn't give the task a time themselves.
+   */
+  preferredWindows?: Record<string, "morning" | "afternoon" | "evening">;
 }
 
 export interface BrainDeps {

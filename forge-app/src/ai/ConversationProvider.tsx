@@ -5,7 +5,7 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import type { BrainOutput } from "../brain/types";
+import type { BrainInput, BrainOutput } from "../brain/types";
 import type { CalendarEvent } from "../types/calendar";
 import { generatePlan, type BrainDeps } from "../brain/Brain";
 import { ConversationEngine } from "./ConversationEngine";
@@ -19,7 +19,12 @@ export type UnderstandResult = {
 };
 
 type ConversationContextType = {
-  understand: (input: string, priorities: string[], calendarEvents?: CalendarEvent[]) => Promise<UnderstandResult>;
+  understand: (
+    input: string,
+    priorities: string[],
+    calendarEvents?: CalendarEvent[],
+    preferredWindows?: BrainInput["preferredWindows"]
+  ) => Promise<UnderstandResult>;
   isThinking: boolean;
   error: string | null;
 };
@@ -40,7 +45,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const understand = useCallback(
-    async (input: string, priorities: string[], calendarEvents?: CalendarEvent[]): Promise<UnderstandResult> => {
+    async (
+      input: string,
+      priorities: string[],
+      calendarEvents?: CalendarEvent[],
+      preferredWindows?: BrainInput["preferredWindows"]
+    ): Promise<UnderstandResult> => {
       setThinking(true);
       setError(null);
 
@@ -55,7 +65,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
             }
           : undefined;
 
-        const output = await generatePlan({ conversation: input, priorities, currentTime: new Date(), calendarEvents }, brainDeps);
+        const output = await generatePlan({ conversation: input, priorities, currentTime: new Date(), calendarEvents, preferredWindows }, brainDeps);
         const source: UnderstandSource = output.reasoning.some((r) => r.includes("source: ai")) ? "llm" : "deterministic";
         return { output, source };
       } catch (e) {

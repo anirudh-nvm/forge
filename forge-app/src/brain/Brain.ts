@@ -372,6 +372,16 @@ export async function generatePlan(input: BrainInput, deps?: BrainDeps): Promise
 
   const allFixed = [...calendarFixed, ...fixedEvents];
 
+  // ── Experiments the user accepted ─────────────────────────────
+  const prefs = input.preferredWindows ?? {};
+  flexibleTasks = flexibleTasks.map((t) => {
+    const window = prefs[t.title.toLowerCase()];
+    const userTimed = t.constraints.some((c) => c.type !== "anytime");
+    if (!window || userTimed) return t;
+    allLogs.push({ module: "Brain", message: `✓ ${t.title}: trying the ${window} (accepted experiment)` });
+    return { ...t, constraints: [{ type: window }] };
+  });
+
   // ── Schedule ─────────────────────────────────────────────────
   const { plan, logs: schedulerLogs } = scheduleDay(
     allFixed,

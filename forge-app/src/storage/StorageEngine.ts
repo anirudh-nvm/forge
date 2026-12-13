@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { TodayPlan, TrustScore, Session } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import type { DayArchive } from "../engine/LifecycleEngine";
+import type { CarriedPromise } from "../day/CarryOver";
 import type { TimelineEvent } from "../types/events";
 import type { Experiment } from "../memory/ExperimentTypes";
 import type { PlanningProfile } from "../adaptive/AdaptiveTypes";
@@ -17,6 +18,7 @@ import type { DailyHealth } from "../engine/HealthEngine";
 import type { GitHubData } from "../engine/GitHubEngine";
 
 const STORAGE_VERSION = "1";
+const MAX_ARCHIVED_DAYS = 90;
 
 function normalizeTitle(title: string): string {
   return title
@@ -61,6 +63,7 @@ const KEYS = {
   PRIORITIES: "forge:priorities",
   LAST_ACTIVE_DATE: "forge:last_active_date",
   DAY_ARCHIVES: "forge:day_archives",
+  CARRY_OVER: "forge:carry_over",
   TIMELINE: "forge:timeline",
   EXPERIMENTS: "forge:experiments",
   PLANNING_PROFILE: "forge:planning_profile",
@@ -156,8 +159,24 @@ export class StorageEngine {
   static async saveDayArchive(archive: DayArchive): Promise<void> {
     const data = await AsyncStorage.getItem(KEYS.DAY_ARCHIVES);
     const archives: DayArchive[] = data ? JSON.parse(data) : [];
-    archives.push(archive);
-    await AsyncStorage.setItem(KEYS.DAY_ARCHIVES, JSON.stringify(archives));
+    // One entry per day; keep about three months so learning has history
+    // without the store growing forever.
+    const kept = archives.filter((a) => a.date !== archive.date);
+    kept.push(archive);
+    await AsyncStorage.setItem(KEYS.DAY_ARCHIVES, JSON.stringify(kept.slice(-MAX_ARCHIVED_DAYS)));
+  }
+
+  static async saveCarryOver(items: CarriedPromise[]): Promise<void> {
+    await AsyncStorage.setItem(KEYS.CARRY_OVER, JSON.stringify(items));
+  }
+
+  static async loadCarryOver(): Promise<CarriedPromise[]> {
+    const data = await AsyncStorage.getItem(KEYS.CARRY_OVER);
+    return data ? JSON.parse(data) : [];
+  }
+
+  static async clearCarryOver(): Promise<void> {
+    await AsyncStorage.removeItem(KEYS.CARRY_OVER);
   }
 
   static async loadDayArchives(): Promise<DayArchive[]> {

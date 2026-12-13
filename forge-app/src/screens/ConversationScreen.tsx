@@ -48,6 +48,19 @@ import { buildPredictionContext, formatPredictionsForLLM } from "../ai/Predictio
 import { buildHigherSelfChatContext, type HigherSelfChatContext } from "../ai/HigherSelfContext";
 import type { Prediction } from "../memory/PredictionEngine";
 import type { HigherSelfMessage } from "../memory/HigherSelf";
+import { carryOverQuestion, carryOverText, type CarriedPromise } from "../day/CarryOver";
+import { StorageEngine } from "../storage/StorageEngine";
+import {
+  acceptProposal,
+  declineProposal,
+  loadLearningPrompt,
+  resolveExperiment,
+  type LearningPrompt,
+} from "../learning/LearningFlow";
+
+function learningChoiceLabels(prompt: LearningPrompt): [string, string] {
+  return prompt.kind === "proposal" ? ["try it", "not now"] : ["keep it", "go back"];
+}
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Conversation">;
 
@@ -61,6 +74,8 @@ type ArrivalPhase =
   | "energy_ask"
   | "energy_ack"
   | "yesterday_ref"
+  | "carry_ask"
+  | "learn_ask"
   | "planning_ask"
   | "input"
   | "planning_complete"
@@ -88,6 +103,11 @@ export default function ConversationScreen() {
   const [memoryInsights, setMemoryInsights] = useState<MemoryInsight[]>([]);
   const [activePredictions, setActivePredictions] = useState<Prediction[]>([]);
   const [higherSelfMessage, setHigherSelfMessage] = useState<HigherSelfMessage | null>(null);
+  // Yesterday's unkept promises, offered back once; only planned if the user says so.
+  const [carried, setCarried] = useState<CarriedPromise[]>([]);
+  const [carryText, setCarryText] = useState("");
+  // At most one thing Forge learned from past days, offered as a choice.
+  const [learning, setLearning] = useState<LearningPrompt | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -102,6 +122,11 @@ export default function ConversationScreen() {
 
       const thread = createThread();
       await saveThread(thread);
+
+      const owed = await StorageEngine.loadCarryOver().catch(() => [] as CarriedPromise[]);
+      setCarried(owed);
+      const prompt = await loadLearningPrompt(new Date().toISOString().split("T")[0]).catch(() => null);
+      setLearning(prompt);
 
       const yesterday = await getYesterdayThread();
       const refContext = getReferenceContext(yesterday);
@@ -172,30 +197,80 @@ export default function ConversationScreen() {
           { role: "forge", text: referenceContext.yesterdayMessage! },
         ]);
 
-        setTimeout(() => {
-          setPhase("planning_ask");
-          setChatHistory((prev) => [
-            ...prev,
-            { role: "forge", text: "walk me through today." },
-          ]);
-        }, 2000);
+        setTimeout(askAboutCarried, 2000);
       } else {
-        setPhase("planning_ask");
-        setChatHistory((prev) => [
-          ...prev,
-          { role: "forge", text: "walk me through today." },
-        ]);
+        askAboutCarried();
       }
     }, 1200);
+  };
+
+  const askPlanning = (text = "walk me through today.") => {
+    setPhase("planning_ask");
+    setChatHistory((prev) => [...prev, { role: "forge", text }]);
+  };
+
+  const askAboutCarried = () => {
+    if (carried.length === 0) {
+      askAboutLearning();
+      return;
+    }
+    setPhase("carry_ask");
+    setChatHistory((prev) => [...prev, { role: "forge", text: carryOverQuestion(carried) }]);
+  };
+
+  const handleCarryChoice = async (carry: boolean) => {
+    await StorageEngine.clearCarryOver().catch(() => {});
+    if (carry) setCarryText(carryOverText(carried));
+    setChatHistory((prev) => [
+      ...prev,
+      { role: "user", text: carry ? "carry it over" : "let it go" },
+      { role: "forge", text: carry ? "okay, it's on today's list." : "okay, letting it go." },
+    ]);
+    askAboutLearning(carry ? "walk me through the rest of today." : undefined);
+  };
+
+  const askAboutLearning = (planningText?: string) => {
+    if (!learning) {
+      askPlanning(planningText);
+      return;
+    }
+    setPhase("learn_ask");
+    setChatHistory((prev) => [...prev, { role: "forge", text: learning.question }]);
+  };
+
+  const handleLearningChoice = (yes: boolean) => {
+    if (!learning) return;
+    let reply: string;
+    if (learning.kind === "proposal") {
+      const name = learning.insight.title.toLowerCase();
+      if (yes) {
+        acceptProposal(learning.insight);
+        reply = `okay. for the next week i'll plan ${name} in the ${learning.insight.to} when i can.`;
+      } else {
+        declineProposal(learning.insight);
+        reply = "okay. i won't bring it up for a while.";
+      }
+    } else {
+      resolveExperiment(learning.experiment, learning.result, yes);
+      const name = learning.experiment.commitmentTitle.toLowerCase();
+      reply = yes
+        ? `done. ${name} stays in the ${learning.experiment.window ?? "same slot"}.`
+        : `okay. ${name} goes back to wherever it fits best.`;
+    }
+    setLearning(null);
+    setChatHistory((prev) => [
+      ...prev,
+      { role: "user", text: learningChoiceLabels(learning)[yes ? 0 : 1] },
+      { role: "forge", text: reply },
+    ]);
+    askPlanning(carryText ? "walk me through the rest of today." : undefined);
   };
 
   const handleSend = async () => {
     if (!inputText.trim() && !selectedImage && !recordedUri) return;
 
     const userMessage = inputText.trim();
-    const fullContext = pendingContext
-      ? `${pendingContext}\n${userMessage}`
-      : userMessage;
+    const fullContext = [carryText, pendingContext, userMessage].filter(Boolean).join("\n");
 
     setInputText("");
     setSelectedImage(null);
@@ -364,6 +439,31 @@ export default function ConversationScreen() {
                   onPress={() => handleEnergySelect(opt.level, opt.label)}
                 >
                   <Text style={styles.energyText}>{opt.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </FadeInView>
+        )}
+
+        {phase === "carry_ask" && (
+          <FadeInView delay={200} style={styles.energyContainer}>
+            <View style={styles.energyRow}>
+              <Pressable style={styles.energyButton} onPress={() => handleCarryChoice(true)}>
+                <Text style={styles.energyText}>carry it over</Text>
+              </Pressable>
+              <Pressable style={styles.energyButton} onPress={() => handleCarryChoice(false)}>
+                <Text style={styles.energyText}>let it go</Text>
+              </Pressable>
+            </View>
+          </FadeInView>
+        )}
+
+        {phase === "learn_ask" && learning && (
+          <FadeInView delay={200} style={styles.energyContainer}>
+            <View style={styles.energyRow}>
+              {learningChoiceLabels(learning).map((label, i) => (
+                <Pressable key={label} style={styles.energyButton} onPress={() => handleLearningChoice(i === 0)}>
+                  <Text style={styles.energyText}>{label}</Text>
                 </Pressable>
               ))}
             </View>

@@ -51,6 +51,7 @@ export function create(params: {
   commitmentTitle: string;
   durationDays: number;
   metrics: ExperimentMetric[];
+  window?: Experiment["window"];
 }): Experiment {
   const now = new Date();
   const startDate = todayStr();
@@ -66,6 +67,7 @@ export function create(params: {
     startDate,
     endDate: endDate.toISOString().split("T")[0],
     metrics: params.metrics.map((m) => ({ ...m })),
+    window: params.window,
     notes: [],
     createdAt: now.toISOString(),
   };
@@ -120,6 +122,15 @@ export function close(
   experiment.status = "completed";
   experiment.outcome = outcome;
   experiment.closedAt = new Date().toISOString();
+  persist();
+  return experiment;
+}
+
+/** Records the user's choice to keep (or not) a finished experiment's change. */
+export function setAdopted(id: string, adopted: boolean): Experiment | undefined {
+  const experiment = experiments.find((e) => e.id === id);
+  if (!experiment || experiment.status !== "completed") return undefined;
+  experiment.adopted = adopted;
   persist();
   return experiment;
 }
