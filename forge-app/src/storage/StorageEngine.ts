@@ -17,6 +17,7 @@ import type { ConversationMemory } from "../ai/ConversationMemory";
 import type { CalendarEvent, CalendarPattern } from "../types/calendar";
 import type { DailyHealth } from "../engine/HealthEngine";
 import type { GitHubData } from "../engine/GitHubEngine";
+import type { ObservationMemory } from "../observation/Noticing";
 
 const STORAGE_VERSION = "1";
 const MAX_ARCHIVED_DAYS = 90;
@@ -75,6 +76,7 @@ const KEYS = {
   PERSONALITY: "forge:personality",
   ONBOARDING_COMPLETE: "forge:onboarding_complete",
   OBSERVATIONS: "forge:observations",
+  OBSERVATION_MEMORY: "forge:observation_memory",
   REFLECTION_MEMORY: "forge:reflection_memory",
   STABLE_MEMORY: "forge:stable_memory",
   WORKING_MEMORY: "forge:working_memory",
@@ -197,6 +199,16 @@ export class StorageEngine {
     letters.push(letter);
     letters.sort((a, b) => a.weekEnding.localeCompare(b.weekEnding));
     await AsyncStorage.setItem(KEYS.WEEKLY_LETTERS, JSON.stringify(letters.slice(-52)));
+  }
+
+  /** What the user said about each observation Forge raised, by its stable id. */
+  static async loadObservationMemory(): Promise<ObservationMemory> {
+    const data = await AsyncStorage.getItem(KEYS.OBSERVATION_MEMORY);
+    return data ? JSON.parse(data) : {};
+  }
+
+  static async saveObservationMemory(memory: ObservationMemory): Promise<void> {
+    await AsyncStorage.setItem(KEYS.OBSERVATION_MEMORY, JSON.stringify(memory));
   }
 
   static async clearCarryOver(): Promise<void> {
