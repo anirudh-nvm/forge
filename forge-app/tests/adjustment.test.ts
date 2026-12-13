@@ -49,13 +49,21 @@ describe("AdjustmentEngine", () => {
       expect(events).toHaveLength(0);
     });
 
-    it("returns unchanged plan when moving before midnight", () => {
+    it("returns unchanged plan when moving before the day starts (4 AM)", () => {
+      const plan = makePlan([
+        makeCommitment({ id: "homework", title: "Homework", startTime: "5:00 AM", endTime: "6:00 AM" }),
+      ]);
+      const { plan: result, events } = adjustPlan(plan, { type: "moveEarlier", taskId: "homework", minutes: 120 });
+      expect(result.commitments[0].startTime).toBe("5:00 AM");
+      expect(events).toHaveLength(0);
+    });
+
+    it("moves a late-night commitment back across midnight", () => {
       const plan = makePlan([
         makeCommitment({ id: "homework", title: "Homework", startTime: "1:00 AM", endTime: "2:00 AM" }),
       ]);
-      const { plan: result, events } = adjustPlan(plan, { type: "moveEarlier", taskId: "homework", minutes: 120 });
-      expect(result.commitments[0].startTime).toBe("1:00 AM");
-      expect(events).toHaveLength(0);
+      const { plan: result } = adjustPlan(plan, { type: "moveEarlier", taskId: "homework", minutes: 120 });
+      expect([result.commitments[0].startTime, result.commitments[0].endTime]).toEqual(["11:00 PM", "12:00 AM"]);
     });
   });
 

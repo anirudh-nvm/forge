@@ -16,21 +16,17 @@ import { getContextForCommitment } from "../identity/IdentityEngine";
 import { displayTitle, isKept, outcomeLabel } from "../types/commitment";
 import { directionFor } from "../identity/IdentityLink";
 import * as ExperimentEngine from "../memory/ExperimentEngine";
+import { dayMinutesNow, parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 function parseTimeToMinutes(timeStr: string): number {
-  const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-  if (!match) return -1;
-  let hours = parseInt(match[1], 10);
-  const minutes = parseInt(match[2], 10);
-  const period = match[3]?.toUpperCase();
-  if (period === "PM" && hours !== 12) hours += 12;
-  if (period === "AM" && hours === 12) hours = 0;
-  return hours * 60 + minutes;
+  // Shared parser: 12–4 AM is tonight, the end of today's plan.
+  if (!/\d/.test(timeStr)) return -1;
+  return sharedTimeToMinutes(timeStr);
 }
 
 function isCommitmentActive(startTime: string, endTime: string): boolean {
   const now = new Date();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const nowMinutes = dayMinutesNow(now);
   const start = parseTimeToMinutes(startTime);
   const end = parseTimeToMinutes(endTime);
   return start !== -1 && end !== -1 && nowMinutes >= start && nowMinutes <= end;
@@ -260,7 +256,7 @@ export default function CommitmentScreen() {
               {(() => {
                 const end = parseTimeToMinutes(commitment.endTime);
                 const now = new Date();
-                const nowMins = now.getHours() * 60 + now.getMinutes();
+                const nowMins = dayMinutesNow(now);
                 const mins = Math.max(0, end - nowMins);
                 if (mins <= 0) return "finishing up.";
                 if (mins < 60) return `${mins} minute${mins !== 1 ? "s" : ""} remaining.`;

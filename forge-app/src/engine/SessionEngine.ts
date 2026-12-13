@@ -1,8 +1,8 @@
 import type { Session, SessionStatus } from "../types/todayPlan";
-import { parseTimeToMinutes as parseTime } from "../utils/timeUtils";
+import { parseTimeToMinutes as parseTime, dayMinutesNow } from "../utils/timeUtils";
 
 function getCurrentMinutes(now: Date): number {
-  return now.getHours() * 60 + now.getMinutes();
+  return dayMinutesNow(now);
 }
 
 export function getSessionState(session: Session, currentTime: Date): SessionStatus {

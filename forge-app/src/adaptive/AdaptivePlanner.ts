@@ -5,20 +5,17 @@ import type {
   AdaptationProposal,
   TimeWindow,
 } from "./AdaptiveTypes";
+import { parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 function parseTime(time: string): number {
-  const match = time.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-  if (!match) return 0;
-  let hours = parseInt(match[1], 10);
-  const minutes = parseInt(match[2], 10);
-  const period = match[3]?.toUpperCase();
-  if (period === "PM" && hours !== 12) hours += 12;
-  if (period === "AM" && hours === 12) hours = 0;
-  return hours * 60 + minutes;
+  // Shared parser: 12–4 AM is tonight, the end of today's plan.
+  if (!/\d/.test(time)) return 0;
+  return sharedTimeToMinutes(time);
 }
 
 function formatTime(minutes: number): string {
-  const h = Math.floor(minutes / 60);
+  // Wraps past midnight: 25 * 60 is 1:00 AM.
+  const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
   const period = h >= 12 ? "PM" : "AM";
   const displayH = h > 12 ? h - 12 : h === 0 ? 12 : h;

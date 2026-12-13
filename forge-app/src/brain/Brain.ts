@@ -10,7 +10,7 @@
  */
 
 import type { BrainInput, BrainOutput, BrainDeps, LogEntry, FixedEvent, FlexibleTask, StructuredConstraint } from "./types";
-import { preprocessConversation } from "./Preprocessor";
+import { findLateBedtime, preprocessConversation } from "./Preprocessor";
 import { analyzeConversation } from "./Analyzer";
 import { validateAnalysis } from "./Validator";
 import { prioritizeIntents } from "./Prioritizer";
@@ -27,6 +27,7 @@ import { analyzePlan } from "./PlanningAnalyzer";
 import { explainAnalysis } from "./PlanExplainer";
 import { negotiatePlan } from "./NegotiationEngine";
 import { forgeDate } from "../day/ForgeDay";
+import { formatTime, parseTimeToDecimal } from "../utils/timeUtils";
 
 export type { BrainDeps } from "./types";
 
@@ -389,13 +390,22 @@ export async function generatePlan(input: BrainInput, deps?: BrainDeps): Promise
   });
 
   // ── Schedule ─────────────────────────────────────────────────
+  // Up past midnight: a bedtime the user gave, or an event that ends after midnight.
+  const lateEnds = [
+    findLateBedtime(input.conversation),
+    ...allFixed.map((e) => (e.endTime ? parseTimeToDecimal(e.endTime) : 0)),
+  ].filter((h): h is number => h !== null && h > 24);
+  const lateEndHour = lateEnds.length > 0 ? Math.max(...lateEnds) : undefined;
+  if (lateEndHour) allLogs.push({ module: "Brain", message: `✓ Up until ${formatTime(lateEndHour)}: planning past midnight` });
+
   const schedule = (tasks: FlexibleTask[]) =>
     scheduleDay(
       allFixed,
       tasks,
       constraints.map((c) => ({ description: c.description, confidence: c.confidence })),
       [],
-      input.currentTime
+      input.currentTime,
+      lateEndHour
     );
   let { plan, logs: schedulerLogs } = schedule(flexibleTasks);
   const noRoom = new Set(plan.unscheduled.filter((u) => preferred.has(u.title)).map((u) => u.title));

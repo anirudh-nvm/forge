@@ -2,7 +2,7 @@ import type { FixedEvent, FlexibleTask, StructuredConstraint, Constraint, Prefer
 import type { TodayPlan, UnscheduledItem } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import type { TimelineItem, RecoveryReason } from "../types/timeline";
-import { parseTimeToDecimal as parseTime, formatTime } from "../utils/timeUtils";
+import { parseTimeToDecimal as parseTime, formatTime, dayMinutesNow } from "../utils/timeUtils";
 import { BrainLogger } from "./logger/BrainLogger";
 import { DEFAULT_ANCHOR_TIMES, detectAnchorType } from "../day/DayAnchorEngine";
 
@@ -913,7 +913,9 @@ export function scheduleDay(
   flexibleTasks: FlexibleTask[],
   constraints: Constraint[],
   preferences: Preference[],
-  currentTime?: Date
+  currentTime?: Date,
+  /** When the user will be up until, past midnight (25 = 1 AM). The day ends at midnight otherwise. */
+  lateEndHour?: number
 ): {
   plan: TodayPlan;
   logs: LogEntry[];
@@ -937,11 +939,13 @@ export function scheduleDay(
 
   const occupied = buildOccupiedTimeline(fixedEvents, protectedMealBlocks, anchorTimes);
   const defaultDayStart = 6;
-  const currentHour = currentTime ? currentTime.getHours() + currentTime.getMinutes() / 60 : defaultDayStart;
+  // In day order: planning at 1 AM ("still going") is hour 25, the end of today.
+  const currentHour = currentTime ? dayMinutesNow(currentTime) / 60 : defaultDayStart;
   const BUFFER_MINUTES = 5;
   const roundedUp = Math.ceil((currentHour * 60 + BUFFER_MINUTES) / 15) * (15 / 60);
   const dayStart = Math.max(defaultDayStart, roundedUp);
-  const dayEnd = 24;
+  // Tasks go past midnight only when the user said they'll be up (a bedtime or an event after midnight).
+  const dayEnd = Math.max(24, Math.min(lateEndHour ?? 24, 24 + 4));
   const freeWindows = findFreeWindows(occupied, dayStart, dayEnd);
 
   logs.push({ module: "Scheduler", message: `✓ Day: ${formatTime(dayStart)} - ${formatTime(dayEnd)}` });

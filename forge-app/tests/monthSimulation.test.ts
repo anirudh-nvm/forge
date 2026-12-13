@@ -14,6 +14,7 @@ import * as ExperimentEngine from "../src/memory/ExperimentEngine";
 import { loadLearningPrompt, acceptProposal, resolveExperiment, loadPreferredWindows } from "../src/learning/LearningFlow";
 import { chooseObservation, remember } from "../src/observation/Noticing";
 import { reflectionReady } from "../src/day/DayEnd";
+import { getCurrentDayState } from "../src/day/DayStateEngine";
 import { protectedNames } from "../src/day/Protecting";
 import { displayTitle, type Commitment } from "../src/types/commitment";
 import type { TodayPlan } from "../src/types/todayPlan";
@@ -83,6 +84,9 @@ const log: DayLog[] = [];
 /** Days planned at 2:30 AM "for after I sleep"; days with a 1:15 AM "still going" check. */
 const LATE_NIGHTS = [9, 16, 23];
 const STILL_GOING = [5, 12];
+/** Days with a late movie and "sleep at 1am": the plan runs past midnight, and 12:30 AM is still that day. */
+const LATE_PLAN = [3, 18];
+const lateRuns: { date: string; pastMidnight: boolean; sameDayAt1230: boolean; activeAt1230: string | null }[] = [];
 const WAKE = 8 * 60;
 const stillYesterday: boolean[] = [];
 const sameDayAtNoon: boolean[] = [];
@@ -160,7 +164,7 @@ beforeAll(async () => {
     if (prompt?.kind === "result") resolveExperiment(prompt.experiment, prompt.result, prompt.result.outcome === "successful");
 
     const out = await generatePlan({
-      conversation: [carryText, conversationFor(day)].filter(Boolean).join("\n"),
+      conversation: [carryText, conversationFor(day), LATE_PLAN.includes(day) ? "movie at 11:30pm for 90 minutes, sleep at 1am" : ""].filter(Boolean).join("\n"),
       priorities: PRIORITIES,
       // After sleep: plan from wake-up time, not from 2:30 AM.
       currentTime: lateNight ? wakeTimeOn(new Date(), WAKE) : new Date(),
@@ -191,6 +195,18 @@ beforeAll(async () => {
         const ans = observationAnswers++ === 0 ? "confirmed" : "dismissed";
         await StorageEngine.saveObservationMemory(remember(memory, o.id, ans, new Date().toISOString()));
       }
+    }
+
+    if (LATE_PLAN.includes(day)) {
+      // 12:30 AM that night: still this day, and the after-midnight block is on now.
+      vi.setSystemTime(dateOf(day + 1, 0, 30));
+      const state = getCurrentDayState(plan, new Date());
+      lateRuns.push({
+        date: today,
+        pastMidnight: plan.commitments.some((c) => parseTimeToMinutes(c.endTime) > 24 * 60),
+        sameDayAt1230: (await checkLifecycleState(new Date())).isSameDay,
+        activeAt1230: state.currentCommitment?.title ?? null,
+      });
     }
 
     log.push({ date: today, lateNight, carryOver, learning: prompt?.question ?? null, plan, noticed, letter });
@@ -292,6 +308,15 @@ describe("a month of Forge", () => {
     expect(dates[DAYS - 1]).toBe(addDays(dates[0], DAYS - 1));
     // ...and reopening at noon, even after an early start, is the same day.
     expect(sameDayAtNoon.every(Boolean)).toBe(true);
+  });
+
+  it("uses the night when the user says they'll be up past midnight", () => {
+    expect(lateRuns.length).toBe(LATE_PLAN.length);
+    for (const r of lateRuns) {
+      expect(r.pastMidnight, r.date).toBe(true);
+      expect(r.sameDayAt1230, r.date).toBe(true);
+      expect(r.activeAt1230, r.date).not.toBeNull();
+    }
   });
 
   it("plans a late-night day from wake-up time, after closing the day before", async () => {

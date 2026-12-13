@@ -12,7 +12,8 @@ import { formatTime, parseTimeToMinutes } from "../utils/timeUtils";
 
 export const MORE_TIME_OPTIONS = [15, 30] as const;
 
-const END_OF_DAY = 23 * 60 + 59;
+// The day runs until 4 AM (12–4 AM is tonight), so the last session can run past midnight.
+const END_OF_DAY = 28 * 60;
 /** Less room than this isn't worth extending into. */
 const MIN_EXTENSION = 5;
 

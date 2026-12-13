@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { displayTitle, type Commitment } from "../types/commitment";
+import { parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -11,14 +12,9 @@ Notifications.setNotificationHandler({
 });
 
 function parseTimeToMinutes(timeStr: string): number {
-  const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-  if (!match) return -1;
-  let hours = parseInt(match[1], 10);
-  const minutes = parseInt(match[2], 10);
-  const period = match[3]?.toUpperCase();
-  if (period === "PM" && hours !== 12) hours += 12;
-  if (period === "AM" && hours === 12) hours = 0;
-  return hours * 60 + minutes;
+  // Shared parser: 12–4 AM is tonight, the end of today's plan.
+  if (!/\d/.test(timeStr)) return -1;
+  return sharedTimeToMinutes(timeStr);
 }
 
 function scheduledDate(timeStr: string): Date {

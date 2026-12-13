@@ -38,6 +38,7 @@ import { loadTimeline, recordStarted, recordCompleted, recordSkipped } from "../
 import { StorageEngine } from "../storage/StorageEngine";
 import { applyMoreTime, moreTimeMessage, planMoreTime } from "../day/MoreTime";
 import { addDays, DAY_START_HOUR, forgeDate, setStartedEarly } from "../day/ForgeDay";
+import { dayMinutesNow } from "../utils/timeUtils";
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([
@@ -408,7 +409,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
   const extendSession = useCallback((minutes: number): string => {
     if (!currentSession || !todayPlan) return "";
     const now = new Date();
-    const result = planMoreTime(todayPlan, currentSession.id, now.getHours() * 60 + now.getMinutes(), minutes);
+    const result = planMoreTime(todayPlan, currentSession.id, dayMinutesNow(now), minutes);
     if (!result) return "";
     if (result.ok) {
       setTodayPlan((plan) => (plan ? applyMoreTime(plan, currentSession.id, result.newEnd) : plan));

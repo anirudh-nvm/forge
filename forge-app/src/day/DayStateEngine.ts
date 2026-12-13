@@ -1,35 +1,25 @@
 import type { TodayPlan } from "../types/todayPlan";
 import type { TimelineItem } from "../types/timeline";
 import type { DayState, DayPhase, CommitmentRef, RecoveryRef } from "./DayStateTypes";
-import { parseTimeToDecimal } from "../utils/timeUtils";
+import { parseTimeToDecimal, parseTimeToMinutes, formatTime as formatClock, dayMinutesNow } from "../utils/timeUtils";
 
 function parseTime(time: string): number {
   return parseTimeToDecimal(time);
 }
 
+// Shared with the rest of the app, so 12–4 AM counts as tonight everywhere.
 function formatTime(decimal: number): string {
-  const hours = Math.floor(decimal);
-  const minutes = Math.round((decimal - hours) * 60);
-  const period = hours >= 12 ? "PM" : "AM";
-  const h = hours > 12 ? hours - 12 : hours === 0 ? 12 : hours;
-  return minutes === 0 ? `${h}:00 ${period}` : `${h}:${String(minutes).padStart(2, "0")} ${period}`;
+  return formatClock(decimal);
 }
 
 function timeToMinutes(time: string): number {
-  const match = time.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM|am|pm)?/i);
-  if (!match) return 0;
-  let hours = parseInt(match[1], 10);
-  const minutes = parseInt(match[2] || "0", 10);
-  const period = match[3]?.toUpperCase();
-  if (period === "PM" && hours !== 12) hours += 12;
-  if (period === "AM" && hours === 12) hours = 0;
-  return hours * 60 + minutes;
+  return parseTimeToMinutes(time);
 }
 
 export { timeToMinutes };
 
 function nowMinutes(date: Date): number {
-  return date.getHours() * 60 + date.getMinutes();
+  return dayMinutesNow(date);
 }
 
 function isInRange(now: number, start: number, end: number): boolean {

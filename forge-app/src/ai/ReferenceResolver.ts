@@ -1,13 +1,13 @@
 import type { TodayPlan } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import type { ConversationMemory } from "./ConversationMemory";
-import { parseTimeToMinutes as toMinutes } from "../utils/timeUtils";
+import { parseTimeToMinutes as toMinutes, dayMinutesNow } from "../utils/timeUtils";
 
 const REFERENCE_PRONOUNS = /\b(it|that|this|them|those)\b/i;
 const REFERENCE_PHRASES = /\b(the session|the meeting|the class|the workout|the study|the prep|the exam|the assignment)\b/i;
 
 function findCurrentActivity(plan: TodayPlan, now: Date): Commitment | null {
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const currentMinutes = dayMinutesNow(now);
 
   const ongoing = plan.commitments.find((c) => {
     const start = toMinutes(c.startTime);
