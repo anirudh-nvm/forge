@@ -20,6 +20,8 @@ export interface ClassifiedSentence {
   approximate?: boolean;
   quantity?: number;
   unit?: string;
+  /** "in 2 sessions", "3 sessions of dsa": how many blocks to split the time into. */
+  sessionCount?: number;
   constraints: StructuredConstraint[];
   daysFromNow?: number;
 }
@@ -149,9 +151,29 @@ export function deriveLabel(cleaned: string, match: EntityMatch): string | undef
   return phrase.charAt(0).toUpperCase() + phrase.slice(1);
 }
 
+const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1 };
+const SESSION_NOUN = "(?:sessions?|blocks?|chunks?|parts?|sittings?)";
+const SESSIONS_SPLIT = new RegExp(`\\b(?:in|into|over|across|as)\\s+(\\d+|two|three|four|five)\\s+${SESSION_NOUN}\\b`, "i");
+const SESSIONS_OF = new RegExp(`\\b(\\d+|two|three|four|five)\\s+${SESSION_NOUN}\\s+of\\b`, "i");
+const PER_SESSION = /\b(?:each|per\s+session|a\s+session|apiece)\b/i;
+
+/**
+ * Number of sessions a sentence asks for, and whether its duration is per
+ * session ("2 sessions of dsa, 90 minutes each") rather than in total.
+ */
+export function extractSessions(text: string): { count: number; perSession: boolean } | null {
+  const m = text.match(SESSIONS_SPLIT) ?? text.match(SESSIONS_OF);
+  if (!m) return null;
+  const raw = m[1].toLowerCase();
+  const count = /^\d+$/.test(raw) ? parseInt(raw, 10) : COUNT_WORDS[raw];
+  if (!count || count < 2 || count > 6) return null;
+  return { count, perSession: PER_SESSION.test(text) };
+}
+
 export function classifySentence(cleaned: string, original: string): ClassifiedSentence {
   const times = extractTimes(cleaned);
   const quantity = extractQuantity(cleaned);
+  const sessions = extractSessions(cleaned);
   const constraints = extractConstraints(cleaned);
   // A stated duration is a strong sign of a task even when the activity
   // isn't in the entity list; without this it was silently dropped.
@@ -197,7 +219,8 @@ export function classifySentence(cleaned: string, original: string): ClassifiedS
     startTime: times.startTime || anchorTime,
     endTime: times.endTime || (mealKey && anchorTime ? computeMealEnd(mealKey, anchorTime) : undefined),
     approximate: times.approximate,
-    quantity: quantity?.value,
+    quantity: sessions?.perSession && quantity?.unit === "minutes" ? quantity.value * sessions.count : quantity?.value,
+    sessionCount: sessions?.count,
     unit: quantity?.unit,
     constraints,
     daysFromNow: daysFromNow > 0 ? daysFromNow : undefined,

@@ -161,7 +161,9 @@ export function buildConversationalResponse(
       message =
         intent.target === "all"
           ? "that clears everything. want to keep anything?"
-          : `ok — removing ${intent.target.toLowerCase()}.`;
+          : intent.reason === "another_day"
+            ? `i can only change today's plan, so i'll take ${intent.target.toLowerCase()} off today. tell me about it tomorrow and i'll fit it in.`
+            : `ok — removing ${intent.target.toLowerCase()}.`;
       break;
     case "add_commitment":
       message = `adding ${intent.title.toLowerCase()}${affectedWindow !== "no change" ? ` — it fits after ${affectedWindow.toLowerCase()}` : ""}.`;

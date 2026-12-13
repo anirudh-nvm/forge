@@ -18,6 +18,14 @@ const MOVE_EARLIER_WORDS =
   /\b(move|push|shift|reschedule)\b.*\b(earlier|before|ahead)\b/i;
 const MOVE_SHORT = /\b(move|push|shift|postpone|reschedule|delay|bump)\b/i;
 
+// "move gym to tomorrow": only today's plan can change, so this used to
+// push the commitment an hour later today instead.
+const OTHER_DAY =
+  /\b(?:to|till|until|for|on)\s+(?:tomorrow|tmrw|tmr|next\s+week|another\s+day|the\s+weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+
+// "gym is over", "gym's over for today": it isn't happening any more.
+const IS_OVER = /\b(?:is|'s|’s)\s+(?:over|off)\b/i;
+
 const ADD_WORDS =
   /\b(add|include|insert|also need|need to add|want to add|schedule|add a|add an|have to|got to|need to|going to|must|should|gotta|wanna|tryna)\b/i;
 
@@ -81,10 +89,14 @@ function findCommitment(plan: TodayPlan, input: string): Commitment | undefined 
   }
 
   const raw = input.toLowerCase();
-  return plan.commitments.find((c) => {
-    const keywords = commitmentKeywords(c.title);
-    return keywords.some((k) => raw.includes(k));
-  });
+  return (
+    plan.commitments.find((c) => {
+      const keywords = commitmentKeywords(c.title);
+      return keywords.some((k) => raw.includes(k));
+    }) ??
+    // The user's own words for it ("call mom"), when the plan kept them.
+    plan.commitments.find((c) => !!c.label && raw.includes(c.label.toLowerCase()))
+  );
 }
 
 function detectCancel(plan: TodayPlan, input: string): Intent | null {
@@ -98,6 +110,11 @@ function detectCancel(plan: TodayPlan, input: string): Intent | null {
         confidence: 0.9,
       };
     }
+  }
+
+  if (IS_OVER.test(input)) {
+    const target = findCommitment(plan, input.split(IS_OVER)[0]);
+    if (target) return { type: "cancel_commitment", target: target.title, confidence: 0.85 };
   }
 
   if (!CANCEL_WORDS.test(input)) return null;
@@ -500,6 +517,22 @@ function understandSingleIntent(trimmed: string, plan: TodayPlan): IntentResolut
         }
       }
     }
+  }
+
+  if (MOVE_SHORT.test(trimmed) && OTHER_DAY.test(trimmed)) {
+    const target = findCommitment(plan, trimmed);
+    if (target) {
+      return {
+        status: "resolved",
+        intent: { type: "cancel_commitment", target: target.title, confidence: 0.85, reason: "another_day" },
+        message: "move to another day: take it off today",
+      };
+    }
+    return {
+      status: "general",
+      intent: { type: "general_conversation", message: trimmed, confidence: 0.5 },
+      message: "move to another day for something not on today's plan",
+    };
   }
 
   const cancel = detectCancel(plan, trimmed);

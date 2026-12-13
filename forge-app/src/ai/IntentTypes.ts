@@ -25,6 +25,8 @@ export interface CancelCommitmentIntent {
   type: "cancel_commitment";
   target: string | "all";
   confidence: number;
+  /** Set when the user asked to move it to another day; only today's plan can change. */
+  reason?: "another_day";
 }
 
 export interface AddCommitmentIntent {

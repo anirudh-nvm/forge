@@ -30,6 +30,7 @@ export function analyzeConversation(
         : item.quantity && item.unit?.includes("hour")
           ? item.quantity * 60
           : undefined,
+      sessionCount: item.sessionCount,
       constraints: item.constraints,
       confidence: item.confidence,
     }));
