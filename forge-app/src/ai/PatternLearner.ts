@@ -1,5 +1,6 @@
 import type { TodayPlan } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
+import { forgeDate } from "../day/ForgeDay";
 
 export type PatternField = "endTime" | "startTime" | "duration" | "removed";
 
@@ -34,7 +35,7 @@ export function createEmptyPatternMemory(): PatternMemory {
 }
 
 function dayKey(date: Date): string {
-  return date.toISOString().split("T")[0];
+  return forgeDate(date);
 }
 
 function patternId(title: string, field: PatternField, actual: string): string {

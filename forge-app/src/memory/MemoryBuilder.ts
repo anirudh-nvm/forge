@@ -13,6 +13,7 @@ import { StorageEngine } from "../storage/StorageEngine";
 import type { Observation } from "../observation/ObservationTypes";
 import type { Experiment } from "./ExperimentTypes";
 import type { TrustScore } from "../types/todayPlan";
+import { forgeDate } from "../day/ForgeDay";
 
 export interface MemoryBuildContext {
   userProfile: { lifeSeason?: string; priorities?: string[] } | null;
@@ -72,7 +73,7 @@ export function buildRecentMemory(
   context: MemoryBuildContext
 ): RecentMemory {
   return {
-    date: new Date().toISOString().split("T")[0],
+    date: forgeDate(),
     planId: context.planId,
     observations: context.observations.map((o) => o.text),
     adjustments: context.adjustments,

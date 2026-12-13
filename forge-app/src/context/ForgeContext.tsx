@@ -37,6 +37,7 @@ import { promoteToActive } from "../engine/PlanStatusEngine";
 import { loadTimeline, recordStarted, recordCompleted, recordSkipped } from "../engine/TimelineEngine";
 import { StorageEngine } from "../storage/StorageEngine";
 import { applyMoreTime, moreTimeMessage, planMoreTime } from "../day/MoreTime";
+import { addDays, DAY_START_HOUR, forgeDate, setStartedEarly } from "../day/ForgeDay";
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([
@@ -87,7 +88,12 @@ type ForgeContextType = ForgeState & {
   /** Who the user is becoming, in their words ("interview ready"); null until they say. */
   lifeDirection: string | null;
   setLifeDirection: (text: string) => Promise<void>;
-  generateTodayPlan: (conversation: string) => Promise<import("../brain/types").BrainOutput>;
+  generateTodayPlan: (
+    conversation: string,
+    options?: { startAt?: Date }
+  ) => Promise<import("../brain/types").BrainOutput>;
+  /** Late at night: close the day that's ending and start the next one now. */
+  startNextDayEarly: () => Promise<void>;
   adjustPlan: (adjustment: Adjustment) => void;
   adjustFromText: (text: string) => Promise<AdjustFromTextResult>;
   approvePlan: () => void;
@@ -133,7 +139,7 @@ async function rollOverDay(
   await startNewDay();
 
   try {
-    const today = new Date().toISOString().split("T")[0];
+    const today = forgeDate();
     const letters = await StorageEngine.loadWeeklyLetters();
     const last = letters[letters.length - 1]?.weekEnding ?? null;
     if (letterDue(last, today)) {
@@ -383,7 +389,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     const now = new Date();
     MemoryEngine.recordOutcome({
       title: currentSession.title,
-      plannedDate: now.toISOString().split("T")[0],
+      plannedDate: forgeDate(now),
       plannedStart: currentSession.scheduledStart,
       plannedEnd: currentSession.scheduledEnd,
       actualStart: currentSession.actualStart,
@@ -434,23 +440,42 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     );
   }, [currentSession]);
 
-  const generateTodayPlan = useCallback(async (conversation: string) => {
+  const generateTodayPlan = useCallback(async (conversation: string, options?: { startAt?: Date }) => {
     setLoading(true);
 
     const windows = await loadPreferredWindows().catch(() => ({}));
-    const { output } = await understand(conversation, priorities, calendarEvents, windows);
+    const { output } = await understand(conversation, priorities, calendarEvents, windows, options?.startAt);
     setTodayPlan(output.todayPlan);
 
     const sentence = generateMorningSentence(output.todayPlan, trustScore);
     setMorningSentence(sentence);
 
-    await StorageEngine.setLastActiveDate(new Date().toISOString().split("T")[0]);
+    await StorageEngine.setLastActiveDate(forgeDate());
     const NE = await tryImportNative(() => import("../engine/NotificationEngine"));
     if (NE) await NE.schedulePlanReminders(output.todayPlan.commitments);
 
     setLoading(false);
     return output;
   }, [understand, priorities, trustScore, calendarEvents]);
+
+  const startNextDayEarly = useCallback(async () => {
+    const now = new Date();
+    if (now.getHours() >= DAY_START_HOUR) return; // the new day has already begun
+    const lifecycleState = await checkLifecycleState(now);
+    // The plan in memory has the latest answers; storage is the fallback.
+    const ending = todayPlan ?? (await StorageEngine.loadTodayPlan().catch(() => null));
+    setStartedEarly(addDays(forgeDate(now), 1));
+    await rollOverDay(ending, lifecycleState, trustScore.current, {
+      userName: userName || undefined,
+      direction: lifeDirection,
+      priorities,
+    });
+    setTodayPlan(null);
+    setCurrentSession(null);
+    setCompletedCommitments([]);
+    setRecoveryMessage(null);
+    setMorningSentence("");
+  }, [todayPlan, trustScore, userName, lifeDirection, priorities]);
 
   const adjustPlan = useCallback((adjustment: Adjustment) => {
     if (!todayPlan) return;
@@ -666,6 +691,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         completeSession,
         recordMissReason,
         extendSession,
+        startNextDayEarly,
         lifeDirection,
         setLifeDirection,
         generateTodayPlan,

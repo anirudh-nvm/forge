@@ -4,6 +4,7 @@ import type {
   ReflectionReason,
 } from "./ReflectionTypes";
 import type { Observation, ObservationCategory } from "../observation/ObservationTypes";
+import { forgeDate } from "../day/ForgeDay";
 
 function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -117,7 +118,7 @@ export function startReflection(
 
   return {
     id: generateId("refl"),
-    date: new Date().toISOString().split("T")[0],
+    date: forgeDate(),
     reason,
     stage: "observation",
     turns: [{ prompt }],

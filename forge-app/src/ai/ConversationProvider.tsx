@@ -23,7 +23,9 @@ type ConversationContextType = {
     input: string,
     priorities: string[],
     calendarEvents?: CalendarEvent[],
-    preferredWindows?: BrainInput["preferredWindows"]
+    preferredWindows?: BrainInput["preferredWindows"],
+    /** Plan from this time instead of now (late night: "after I sleep"). */
+    startAt?: Date
   ) => Promise<UnderstandResult>;
   isThinking: boolean;
   error: string | null;
@@ -49,7 +51,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       input: string,
       priorities: string[],
       calendarEvents?: CalendarEvent[],
-      preferredWindows?: BrainInput["preferredWindows"]
+      preferredWindows?: BrainInput["preferredWindows"],
+      startAt?: Date
     ): Promise<UnderstandResult> => {
       setThinking(true);
       setError(null);
@@ -65,7 +68,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
             }
           : undefined;
 
-        const output = await generatePlan({ conversation: input, priorities, currentTime: new Date(), calendarEvents, preferredWindows }, brainDeps);
+        const output = await generatePlan({ conversation: input, priorities, currentTime: startAt ?? new Date(), afterSleep: !!startAt, calendarEvents, preferredWindows }, brainDeps);
         const source: UnderstandSource = output.reasoning.some((r) => r.includes("source: ai")) ? "llm" : "deterministic";
         return { output, source };
       } catch (e) {

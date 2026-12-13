@@ -28,6 +28,7 @@ import { displayTitle } from "../types/commitment";
 import { directionEvidence, directionEvidenceLine } from "../identity/IdentityLink";
 import { StorageEngine } from "../storage/StorageEngine";
 import { chooseObservation, remember, type Noticed } from "../observation/Noticing";
+import { forgeDate } from "../day/ForgeDay";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Reflection">;
 
@@ -53,7 +54,7 @@ export default function ReflectionScreen() {
   const [summaryInput] = useState<DaySummaryInput | null>(() =>
     todayPlan
       ? {
-          date: new Date().toISOString().split("T")[0],
+          date: forgeDate(),
           commitments: todayPlan.commitments.map((c) => ({
             title: displayTitle(c),
             startTime: c.startTime,
@@ -77,7 +78,7 @@ export default function ReflectionScreen() {
         StorageEngine.loadDayArchives().catch(() => []),
         StorageEngine.loadObservationMemory().catch(() => ({})),
       ]);
-      const today = new Date().toISOString().split("T")[0];
+      const today = forgeDate();
       const days = archives.map((a) => ({ date: a.date, plan: a.plan }));
       if (!cancelled) setNoticed(chooseObservation(days, memory, today, lifeDirection, priorities));
     })();

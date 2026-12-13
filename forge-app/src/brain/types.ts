@@ -133,6 +133,11 @@ export interface BrainInput {
    * didn't give the task a time themselves.
    */
   preferredWindows?: Record<string, "morning" | "afternoon" | "evening">;
+  /**
+   * Planned late at night for after sleep: currentTime is the wake-up time,
+   * so anything earlier is "before you wake up", not "already passed".
+   */
+  afterSleep?: boolean;
 }
 
 export interface BrainDeps {

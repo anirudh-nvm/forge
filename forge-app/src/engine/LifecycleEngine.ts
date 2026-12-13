@@ -1,5 +1,6 @@
 import type { TodayPlan, Session } from "../types/todayPlan";
 import { StorageEngine } from "../storage/StorageEngine";
+import { addDays, forgeDate, setStartedEarly } from "../day/ForgeDay";
 
 export type DayArchive = {
   date: string;
@@ -18,17 +19,21 @@ export type LifecycleState = {
 };
 
 function formatDate(date: Date): string {
-  return date.toISOString().split("T")[0];
+  return forgeDate(date);
 }
 
 function isNewDay(lastActiveDate: string | null, currentTime: Date): boolean {
   if (!lastActiveDate) return true;
   const today = formatDate(currentTime);
-  return lastActiveDate !== today;
+  // Only forward: a day started early (late night, "plan for after I sleep")
+  // is ahead of the clock until 4 AM, and must not roll back.
+  return lastActiveDate < today;
 }
 
 export async function checkLifecycleState(currentTime: Date): Promise<LifecycleState> {
   const lastActiveDate = await StorageEngine.getLastActiveDate();
+  // Remember a day started early across app restarts.
+  if (lastActiveDate && lastActiveDate === addDays(forgeDate(currentTime), 1)) setStartedEarly(lastActiveDate);
   const isSameDay = !isNewDay(lastActiveDate, currentTime);
   const todaysPlan = isSameDay ? await StorageEngine.loadTodayPlan() : null;
   const activeSession = await StorageEngine.loadCurrentSession();

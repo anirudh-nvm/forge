@@ -5,6 +5,7 @@ import * as MemoryEngine from "../memory/MemoryEngine";
 import * as BeliefsEngine from "../memory/BeliefsEngine";
 import { StorageEngine } from "../storage/StorageEngine";
 import type { ConversationEngineContext } from "./ConversationEngine";
+import { forgeDate } from "../day/ForgeDay";
 
 export interface MemoryContext {
   lifeSeason: string;
@@ -55,7 +56,7 @@ export function buildConversationEngineContext(memory: MemoryContext): Conversat
   return {
     lifeSeason: memory.lifeSeason,
     priorities: memory.priorities,
-    currentDate: new Date().toISOString().split("T")[0],
+    currentDate: forgeDate(),
     existingTimetable: memory.weeklyTimetable ? [memory.weeklyTimetable] : [],
   };
 }

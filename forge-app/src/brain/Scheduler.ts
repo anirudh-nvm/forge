@@ -909,7 +909,7 @@ function splitAroundNestedFixed(commitments: Commitment[], logs: LogEntry[]): vo
 }
 
 export function scheduleDay(
-  fixedEvents: FixedEvent[],
+  inputFixedEvents: FixedEvent[],
   flexibleTasks: FlexibleTask[],
   constraints: Constraint[],
   preferences: Preference[],
@@ -918,6 +918,9 @@ export function scheduleDay(
   plan: TodayPlan;
   logs: LogEntry[];
 } {
+  // Work on copies: placing events adjusts their times, and the caller may
+  // schedule the same events again (e.g. after a preferred time had no room).
+  const fixedEvents = inputFixedEvents.map((e) => ({ ...e }));
   const logs: LogEntry[] = [];
   const warnings: string[] = [];
   const unscheduled: UnscheduledItem[] = [];

@@ -7,6 +7,7 @@ import type {
   ThreadStatus,
   ReferenceContext,
 } from "../types/companion";
+import { forgeDate } from "../day/ForgeDay";
 
 const THREAD_KEY = "forge:conversation_thread";
 const THREAD_HISTORY_KEY = "forge:thread_history";
@@ -15,7 +16,7 @@ export function createThread(): ConversationThread {
   const now = new Date();
   return {
     id: `thread_${now.getTime()}`,
-    date: now.toISOString().split("T")[0],
+    date: forgeDate(now),
     energy: { level: "neutral", source: "self_report", confidence: 0.5 },
     taskCheckIns: [],
     status: "morning",
@@ -84,7 +85,7 @@ export async function addTaskCheckIn(
 
 export async function getYesterdayThread(): Promise<ConversationThread | null> {
   const history = await getThreadHistory();
-  const today = new Date().toISOString().split("T")[0];
+  const today = forgeDate();
 
   for (let i = history.length - 1; i >= 0; i--) {
     if (history[i].date !== today) {
