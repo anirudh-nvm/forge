@@ -36,6 +36,7 @@ import { generateMorningSentence } from "../engine/Summarizer";
 import { promoteToActive } from "../engine/PlanStatusEngine";
 import { loadTimeline, recordStarted, recordCompleted, recordSkipped } from "../engine/TimelineEngine";
 import { StorageEngine } from "../storage/StorageEngine";
+import { applyMoreTime, moreTimeMessage, planMoreTime } from "../day/MoreTime";
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([
@@ -81,6 +82,8 @@ type ForgeContextType = ForgeState & {
   completeSession: (outcome: SessionOutcome) => void;
   /** Records what got in the way of the current session's promise. */
   recordMissReason: (reason: MissReason) => void;
+  /** Returns what Forge says back: the new end time, or why there's no room. */
+  extendSession: (minutes: number) => string;
   /** Who the user is becoming, in their words ("interview ready"); null until they say. */
   lifeDirection: string | null;
   setLifeDirection: (text: string) => Promise<void>;
@@ -395,6 +398,19 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     );
   }, [currentSession, trustScore, todayPlan]);
 
+  /** "Need more time": run the current promise on, only into free space before what's next. */
+  const extendSession = useCallback((minutes: number): string => {
+    if (!currentSession || !todayPlan) return "";
+    const now = new Date();
+    const result = planMoreTime(todayPlan, currentSession.id, now.getHours() * 60 + now.getMinutes(), minutes);
+    if (!result) return "";
+    if (result.ok) {
+      setTodayPlan((plan) => (plan ? applyMoreTime(plan, currentSession.id, result.newEnd) : plan));
+      setCurrentSession((prev) => (prev ? { ...prev, scheduledEnd: result.newEnd, status: "active" } : prev));
+    }
+    return moreTimeMessage(result);
+  }, [currentSession, todayPlan]);
+
   const setLifeDirection = useCallback(async (text: string) => {
     const title = normalizeDirection(text);
     if (!title) return;
@@ -649,6 +665,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         setLoading,
         completeSession,
         recordMissReason,
+        extendSession,
         lifeDirection,
         setLifeDirection,
         generateTodayPlan,
