@@ -11,9 +11,6 @@ import { Spacing } from "../constants/spacing";
 import Divider from "../components/ui/Divider";
 import CommitmentRow from "../components/commitment/CommitmentRow";
 import FadeInView from "../components/ui/FadeInView";
-import PatternInsights from "../components/intelligence/PatternInsights";
-import { generatePatternInsights } from "../intelligence/patternInsights";
-import TrustEvolution from "../components/intelligence/TrustEvolution";
 import PredictionCard from "../components/intelligence/PredictionCard";
 import { useForge } from "../context/ForgeContext";
 import { useAIDevPanel } from "../context/AIDevPanelContext";
@@ -25,6 +22,7 @@ import { narratePlan } from "../brain/PlanNarrator";
 import type { PlanStatus, TodayPlan } from "../types/todayPlan";
 import { displayTitle, isKept, type Commitment } from "../types/commitment";
 import { StorageEngine } from "../storage/StorageEngine";
+import { protectedNames } from "../day/Protecting";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Today">;
 
@@ -167,7 +165,7 @@ export default function TodayScreen() {
       };
     }, [])
   );
-  const { todayPlan, personality, approvePlan, isLoading, trustScore, userName } = useForge();
+  const { todayPlan, personality, approvePlan, isLoading, userName } = useForge();
   const { openPanel } = useAIDevPanel();
   const dayState = useDayState(todayPlan);
   const commitments = todayPlan?.commitments ?? [];
@@ -303,9 +301,18 @@ export default function TodayScreen() {
               </View>
             )}
 
+            {displayCommitments.length > 0 && (
+              <FadeInView delay={600}>
+                <Text style={styles.sectionTitle}>today we're protecting</Text>
+                {protectedNames(displayCommitments).map((name) => (
+                  <Text key={name} style={styles.protectedItem}>○  {name}</Text>
+                ))}
+              </FadeInView>
+            )}
+
             <FadeInView delay={750}>
               <Text style={styles.sectionTitle}>
-                {displayCommitments.length > 0 ? "today's plan" : "today's space"}
+                {displayCommitments.length > 0 ? "how the day fits" : "today's space"}
               </Text>
             </FadeInView>
 
@@ -358,32 +365,7 @@ export default function TodayScreen() {
               </FadeInView>
             )}
 
-            {/* Memory & Pattern Insights */}
-            {trustScore.history.length >= 3 && (
-              <FadeInView delay={1350}>
-                <TrustEvolution trustScore={trustScore} />
-              </FadeInView>
-            )}
-
-            {trustScore.history.length >= 5 && (
-              <FadeInView delay={1450}>
-                <PatternInsights
-                  insights={generatePatternInsights({
-                    trustTrend: {
-                      direction: (() => {
-                        const recent = trustScore.history.slice(-5);
-                        const avg = recent.reduce((sum, e) => sum + e.trustChange, 0) / recent.length;
-                        if (avg > 2) return "improving";
-                        if (avg < -2) return "declining";
-                        return "stable";
-                      })(),
-                      startScore: 50,
-                      endScore: trustScore.current,
-                    },
-                  })}
-                />
-              </FadeInView>
-            )}
+            {/* Trust stays internal (accountability-engine.md: "This value is never shown directly"). */}
 
             {todayPlan.warnings.some(w => w.includes("buffer") || w.includes("longer")) && (
               <FadeInView delay={1550}>
@@ -605,6 +587,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 24,
     paddingTop: 48,
+  },
+  protectedItem: {
+    fontSize: Math.round(Typography.body * 1.1),
+    fontFamily: FontFamily.regular,
+    color: Colors.primary,
+    lineHeight: 28,
   },
   letterLink: {
     fontSize: Typography.footnote,

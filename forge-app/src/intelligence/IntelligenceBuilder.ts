@@ -94,12 +94,8 @@ export function buildSessionStreak(ctx: IntelligenceContext): SessionStreakData 
     else break;
   }
 
-  let message: string;
-  if (streak >= 3) {
-    message = `You've completed ${completed} of your last ${recent.length} sessions. ${streak} in a row.`;
-  } else {
-    message = `You've completed ${completed} of your last ${recent.length} sessions.`;
-  }
+  // Evidence, not a streak to protect: no "in a row" (FORGE_MANIFESTO: no streak anxiety).
+  const message = `You've completed ${completed} of your last ${recent.length} sessions.`;
 
   return {
     completedCount: completed,
