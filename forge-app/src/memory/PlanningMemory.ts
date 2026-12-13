@@ -1,5 +1,6 @@
 import type { Commitment } from "../types/commitment";
 import type { SessionOutcome } from "../types/todayPlan";
+import { forgeDate } from "../day/ForgeDay";
 
 export interface PlanningEvent {
   id: string;
@@ -52,7 +53,7 @@ export function recordPlanningEvent(
   date?: string
 ): PlanningEvent {
   const { timeOfDay, completed, total } = categorizeCommitments(commitments);
-  const now = date || new Date().toISOString().split("T")[0];
+  const now = date || forgeDate();
 
   return {
     id: `pe_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

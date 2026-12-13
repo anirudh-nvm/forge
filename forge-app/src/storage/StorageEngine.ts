@@ -77,6 +77,7 @@ const KEYS = {
   ONBOARDING_COMPLETE: "forge:onboarding_complete",
   OBSERVATIONS: "forge:observations",
   OBSERVATION_MEMORY: "forge:observation_memory",
+  WAKE_MINUTES: "forge:wake_minutes",
   REFLECTION_MEMORY: "forge:reflection_memory",
   STABLE_MEMORY: "forge:stable_memory",
   WORKING_MEMORY: "forge:working_memory",
@@ -209,6 +210,16 @@ export class StorageEngine {
 
   static async saveObservationMemory(memory: ObservationMemory): Promise<void> {
     await AsyncStorage.setItem(KEYS.OBSERVATION_MEMORY, JSON.stringify(memory));
+  }
+
+  /** When the user usually wakes up, in minutes after midnight; null until they've said. */
+  static async loadWakeMinutes(): Promise<number | null> {
+    const data = await AsyncStorage.getItem(KEYS.WAKE_MINUTES);
+    return data ? Number(data) : null;
+  }
+
+  static async saveWakeMinutes(minutes: number): Promise<void> {
+    await AsyncStorage.setItem(KEYS.WAKE_MINUTES, String(minutes));
   }
 
   static async clearCarryOver(): Promise<void> {

@@ -1,3 +1,5 @@
+import { forgeDate } from "../day/ForgeDay";
+
 export interface StableMemory {
   lifeSeason: string;
   priorities: string[];
@@ -53,7 +55,7 @@ export function createDefaultStableMemory(): StableMemory {
 
 export function createDefaultWorkingMemory(): WorkingMemory {
   return {
-    weekOf: new Date().toISOString().split("T")[0],
+    weekOf: forgeDate(),
     activeGoals: [],
     currentExperiments: [],
     activeFocus: [],
@@ -64,7 +66,7 @@ export function createDefaultWorkingMemory(): WorkingMemory {
 
 export function createDefaultRecentMemory(): RecentMemory {
   return {
-    date: new Date().toISOString().split("T")[0],
+    date: forgeDate(),
     planId: null,
     observations: [],
     adjustments: [],

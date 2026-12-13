@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { generatePlan } from "../src/brain/Brain";
 import { StorageEngine } from "../src/storage/StorageEngine";
-import { archiveYesterday, startNewDay } from "../src/engine/LifecycleEngine";
+import { archiveYesterday, checkLifecycleState, startNewDay } from "../src/engine/LifecycleEngine";
 import { unkeptPromises, carryOverText, carryOverQuestion, stillCarried } from "../src/day/CarryOver";
 import { letterDue, writeWeeklyLetter } from "../src/experience/WeeklyLetter";
 import * as ExperimentEngine from "../src/memory/ExperimentEngine";
@@ -18,6 +18,7 @@ import { protectedNames } from "../src/day/Protecting";
 import { displayTitle, type Commitment } from "../src/types/commitment";
 import type { TodayPlan } from "../src/types/todayPlan";
 import { parseTimeToMinutes } from "../src/utils/timeUtils";
+import { addDays, forgeDate, setStartedEarly, wakeTimeOn } from "../src/day/ForgeDay";
 
 // The user's time zone, so dates fall on the same days as on their phone.
 process.env.TZ = "Asia/Kolkata";
@@ -41,7 +42,6 @@ const DIRECTION = "interview ready";
 function dateOf(day: number, h: number, m = 0): Date {
   return new Date(START.getFullYear(), START.getMonth(), START.getDate() + day, h, m);
 }
-const iso = (d: Date) => d.toISOString().split("T")[0];
 
 /** What the user says each morning. */
 function conversationFor(day: number): string {
@@ -71,6 +71,7 @@ function answer(c: Commitment, day: number): Partial<Commitment> {
 
 type DayLog = {
   date: string;
+  lateNight: boolean;
   carryOver: string | null;
   learning: string | null;
   plan: TodayPlan;
@@ -79,6 +80,12 @@ type DayLog = {
 };
 
 const log: DayLog[] = [];
+/** Days planned at 2:30 AM "for after I sleep"; days with a 1:15 AM "still going" check. */
+const LATE_NIGHTS = [9, 16, 23];
+const STILL_GOING = [5, 12];
+const WAKE = 8 * 60;
+const stillYesterday: boolean[] = [];
+const sameDayAtNoon: boolean[] = [];
 const userFacing: string[] = [];
 
 beforeAll(async () => {
@@ -91,14 +98,34 @@ beforeAll(async () => {
   let observationAnswers = 0;
 
   for (let day = 0; day < DAYS; day++) {
-    vi.setSystemTime(dateOf(day, 6));
-    const today = iso(new Date());
+    const lateNight = LATE_NIGHTS.includes(day);
     let letter: string | null = null;
 
+    // Up late the night before ("I'm still going"): still yesterday's day.
+    if (STILL_GOING.includes(day)) {
+      vi.setSystemTime(dateOf(day, 1, 15));
+      stillYesterday.push((await checkLifecycleState(new Date())).isSameDay);
+    }
+
+    let lifecycle;
+    if (lateNight) {
+      // 2:30 AM, "planning for after you sleep?": yes. Still yesterday by the
+      // clock, so the next day is started early (ForgeContext.startNextDayEarly).
+      vi.setSystemTime(dateOf(day, 2, 30));
+      lifecycle = await checkLifecycleState(new Date());
+      stillYesterday.push(lifecycle.isSameDay);
+      setStartedEarly(addDays(forgeDate(), 1));
+    } else {
+      vi.setSystemTime(dateOf(day, 6));
+      lifecycle = await checkLifecycleState(new Date());
+    }
+    const today = forgeDate();
+    const startedNewDay = lateNight || !lifecycle.isSameDay;
+
     // New day: the same steps as ForgeContext.rollOverDay.
-    if (yesterday) {
+    if (yesterday && startedNewDay) {
       await archiveYesterday(yesterday.plan, [], 50);
-      const owed = unkeptPromises(yesterday.plan, yesterday.date);
+      const owed = unkeptPromises(yesterday.plan, lifecycle.lastActiveDate ?? yesterday.date);
       if (owed.length > 0) await StorageEngine.saveCarryOver(owed);
       await startNewDay();
       const letters = await StorageEngine.loadWeeklyLetters();
@@ -135,14 +162,21 @@ beforeAll(async () => {
     const out = await generatePlan({
       conversation: [carryText, conversationFor(day)].filter(Boolean).join("\n"),
       priorities: PRIORITIES,
-      currentTime: new Date(),
+      // After sleep: plan from wake-up time, not from 2:30 AM.
+      currentTime: lateNight ? wakeTimeOn(new Date(), WAKE) : new Date(),
+      afterSleep: lateNight,
       preferredWindows: await loadPreferredWindows(),
     });
+    await StorageEngine.setLastActiveDate(forgeDate());
     const plan: TodayPlan = {
       ...out.todayPlan,
       status: "active",
       commitments: out.todayPlan.commitments.map((c) => ({ ...c, ...answer(c, day) })),
     };
+
+    // Reopened mid-day: still the same day, including after an early start.
+    vi.setSystemTime(dateOf(day, 13));
+    sameDayAtNoon.push((await checkLifecycleState(new Date())).isSameDay);
 
     // Evening reflection.
     vi.setSystemTime(dateOf(day, 22));
@@ -159,7 +193,7 @@ beforeAll(async () => {
       }
     }
 
-    log.push({ date: today, carryOver, learning: prompt?.question ?? null, plan, noticed, letter });
+    log.push({ date: today, lateNight, carryOver, learning: prompt?.question ?? null, plan, noticed, letter });
     userFacing.push(...[carryOver, prompt?.question, noticed, letter].filter((x): x is string => !!x));
     yesterday = { plan, date: today };
   }
@@ -247,6 +281,29 @@ describe("a month of Forge", () => {
     expect(noticed.length).toBeGreaterThan(0);
     const said = noticed.map((d) => d.noticed!.replace(/ \[.*\]$/, ""));
     expect(new Set(said).size).toBe(said.length);
+  });
+
+  it("keeps a late night on the day it belongs to", () => {
+    // 1:15 AM and 2:30 AM are still the previous day...
+    expect(stillYesterday).toEqual(Array(LATE_NIGHTS.length + STILL_GOING.length).fill(true));
+    // ...every day has its own date, with none skipped or repeated...
+    const dates = log.map((d) => d.date);
+    expect(new Set(dates).size).toBe(DAYS);
+    expect(dates[DAYS - 1]).toBe(addDays(dates[0], DAYS - 1));
+    // ...and reopening at noon, even after an early start, is the same day.
+    expect(sameDayAtNoon.every(Boolean)).toBe(true);
+  });
+
+  it("plans a late-night day from wake-up time, after closing the day before", async () => {
+    const archives = await StorageEngine.loadDayArchives();
+    for (const d of log.filter((x) => x.lateNight)) {
+      expect(d.plan.commitments.length, d.date).toBeGreaterThan(0);
+      for (const c of d.plan.commitments) {
+        expect(parseTimeToMinutes(c.startTime), `${d.date}: ${c.title} at ${c.startTime}`).toBeGreaterThanOrEqual(WAKE);
+      }
+      expect(archives.some((a) => a.date === addDays(d.date, -1)), d.date).toBe(true);
+      for (const u of d.plan.unscheduled) expect(u.reason, d.date).not.toMatch(/already passed/);
+    }
   });
 
   it("never shows a trust score, streaks, or guilt", () => {

@@ -58,6 +58,7 @@ import {
   resolveExperiment,
   type LearningPrompt,
 } from "../learning/LearningFlow";
+import { DEFAULT_WAKE_MINUTES, forgeDate, formatWake, isBeforeWake, wakeTimeOn } from "../day/ForgeDay";
 
 // After "not now", don't ask who they're becoming again for a week.
 const DIRECTION_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -78,6 +79,8 @@ type ArrivalPhase =
   | "energy_ask"
   | "energy_ack"
   | "yesterday_ref"
+  | "late_ask"
+  | "wake_ask"
   | "direction_ask"
   | "carry_ask"
   | "learn_ask"
@@ -85,6 +88,8 @@ type ArrivalPhase =
   | "input"
   | "planning_complete"
   | "ready";
+
+const WAKE_OPTIONS = [6 * 60, 7 * 60, 8 * 60, 9 * 60, 10 * 60];
 
 const ENERGY_OPTIONS: { label: string; level: EnergyLevel }[] = [
   { label: "tired", level: "tired" },
@@ -95,7 +100,7 @@ const ENERGY_OPTIONS: { label: string; level: EnergyLevel }[] = [
 
 export default function ConversationScreen() {
   const navigation = useNavigation<Nav>();
-  const { generateTodayPlan, userName, lifeDirection, setLifeDirection } = useForge();
+  const { generateTodayPlan, startNextDayEarly, userName, lifeDirection, setLifeDirection } = useForge();
   const [phase, setPhase] = useState<ArrivalPhase>("greeting");
   const [inputText, setInputText] = useState("");
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -117,6 +122,14 @@ export default function ConversationScreen() {
   const [directionSnoozed, setDirectionSnoozed] = useState(false);
   // At most one thing Forge learned from past days, offered as a choice.
   const [learning, setLearning] = useState<LearningPrompt | null>(null);
+  // Late at night: when the user usually wakes, and where planning starts if they plan for after sleep.
+  const [wakeMinutes, setWakeMinutes] = useState<number | null>(null);
+  const [startAt, setStartAt] = useState<Date | null>(null);
+  // Questions are asked in a chain within one handler; refs let a later
+  // question see what an earlier step just reloaded.
+  const carriedRef = useRef<CarriedPromise[]>([]);
+  const learningRef = useRef<LearningPrompt | null>(null);
+  const startAtRef = useRef<Date | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -134,12 +147,15 @@ export default function ConversationScreen() {
 
       const owed = await StorageEngine.loadCarryOver().catch(() => [] as CarriedPromise[]);
       setCarried(owed);
+      carriedRef.current = owed;
+      setWakeMinutes(await StorageEngine.loadWakeMinutes().catch(() => null));
       const profile = await StorageEngine.loadUserProfile().catch(() => null);
       if (profile?.lifeSeason) setDirectionSuggestions(DIRECTION_SUGGESTIONS[profile.lifeSeason]);
       const skippedAt = await StorageEngine.loadDirectionSkippedAt().catch(() => null);
       setDirectionSnoozed(!!skippedAt && Date.now() - Date.parse(skippedAt) < DIRECTION_SNOOZE_MS);
-      const prompt = await loadLearningPrompt(new Date().toISOString().split("T")[0]).catch(() => null);
+      const prompt = await loadLearningPrompt(forgeDate()).catch(() => null);
       setLearning(prompt);
+      learningRef.current = prompt;
 
       const yesterday = await getYesterdayThread();
       const refContext = getReferenceContext(yesterday);
@@ -210,14 +226,14 @@ export default function ConversationScreen() {
           { role: "forge", text: referenceContext.yesterdayMessage! },
         ]);
 
-        setTimeout(askAboutDirection, 2000);
+        setTimeout(askAboutLateNight, 2000);
       } else {
-        askAboutDirection();
+        askAboutLateNight();
       }
     }, 1200);
   };
 
-  const askPlanning = (text = "walk me through today.") => {
+  const askPlanning = (text = startAtRef.current ? "walk me through the day, from when you wake up." : "walk me through today.") => {
     setPhase("planning_ask");
     setChatHistory((prev) => [...prev, { role: "forge", text }]);
   };
@@ -254,6 +270,7 @@ export default function ConversationScreen() {
   };
 
   const askAboutCarried = () => {
+    const carried = carriedRef.current;
     if (carried.length === 0) {
       askAboutLearning();
       return;
@@ -274,6 +291,7 @@ export default function ConversationScreen() {
   };
 
   const askAboutLearning = (planningText?: string) => {
+    const learning = learningRef.current;
     if (!learning) {
       askPlanning(planningText);
       return;
@@ -302,12 +320,68 @@ export default function ConversationScreen() {
         : `okay. ${name} goes back to wherever it fits best.`;
     }
     setLearning(null);
+    learningRef.current = null;
     setChatHistory((prev) => [
       ...prev,
       { role: "user", text: learningChoiceLabels(learning)[yes ? 0 : 1] },
       { role: "forge", text: reply },
     ]);
     askPlanning(carryText ? "walk me through the rest of today." : undefined);
+  };
+
+  // After midnight and before the user usually wakes, planning is probably
+  // for after they sleep. Ask, rather than fill the hours they'll be asleep.
+  const askAboutLateNight = () => {
+    const now = new Date();
+    if (!isBeforeWake(now, wakeMinutes ?? DEFAULT_WAKE_MINUTES)) {
+      askAboutDirection();
+      return;
+    }
+    setPhase("late_ask");
+    setChatHistory((prev) => [
+      ...prev,
+      { role: "forge", text: `it's ${formatWake(now.getHours() * 60 + now.getMinutes())}. planning for after you sleep?` },
+    ]);
+  };
+
+  const handleLateChoice = (afterSleep: boolean) => {
+    setChatHistory((prev) => [...prev, { role: "user", text: afterSleep ? "after I sleep" : "I'm still going" }]);
+    if (!afterSleep) {
+      setChatHistory((prev) => [...prev, { role: "forge", text: "okay, the rest of tonight then." }]);
+      askAboutDirection();
+      return;
+    }
+    if (wakeMinutes === null) {
+      setPhase("wake_ask");
+      setChatHistory((prev) => [...prev, { role: "forge", text: "what time do you usually wake up?" }]);
+      return;
+    }
+    beginAfterSleep(wakeMinutes);
+  };
+
+  const handleWakeChoice = async (minutes: number) => {
+    setChatHistory((prev) => [...prev, { role: "user", text: formatWake(minutes) }]);
+    setWakeMinutes(minutes);
+    await StorageEngine.saveWakeMinutes(minutes).catch(() => {});
+    beginAfterSleep(minutes);
+  };
+
+  // Close the day that's ending (saved, unkept promises offered back), then
+  // plan the new one from wake-up time.
+  const beginAfterSleep = async (wake: number) => {
+    const now = new Date();
+    await startNextDayEarly();
+    const start = wakeTimeOn(now, wake);
+    setStartAt(start);
+    startAtRef.current = start;
+    const owed = await StorageEngine.loadCarryOver().catch(() => [] as CarriedPromise[]);
+    setCarried(owed);
+    carriedRef.current = owed;
+    const prompt = await loadLearningPrompt(forgeDate()).catch(() => null);
+    setLearning(prompt);
+    learningRef.current = prompt;
+    setChatHistory((prev) => [...prev, { role: "forge", text: `okay. we'll start at ${formatWake(wake)}.` }]);
+    askAboutDirection();
   };
 
   const handleSend = async () => {
@@ -331,7 +405,7 @@ export default function ConversationScreen() {
 
     setChatHistory((prev) => [...prev, { role: "user", text: userMessage }]);
 
-    const result = await generateTodayPlan(fullContext);
+    const result = await generateTodayPlan(fullContext, startAt ? { startAt } : undefined);
     setIsUpdating(false);
 
     const hasCommitments = result.todayPlan.commitments.length > 0;
@@ -508,6 +582,31 @@ export default function ConversationScreen() {
               <Pressable style={styles.energyButton} onPress={() => handleDirection(null)}>
                 <Text style={styles.energyText}>not now</Text>
               </Pressable>
+            </View>
+          </FadeInView>
+        )}
+
+        {phase === "late_ask" && (
+          <FadeInView delay={200} style={styles.energyContainer}>
+            <View style={styles.energyRow}>
+              <Pressable style={styles.energyButton} onPress={() => handleLateChoice(true)}>
+                <Text style={styles.energyText}>after I sleep</Text>
+              </Pressable>
+              <Pressable style={styles.energyButton} onPress={() => handleLateChoice(false)}>
+                <Text style={styles.energyText}>I'm still going</Text>
+              </Pressable>
+            </View>
+          </FadeInView>
+        )}
+
+        {phase === "wake_ask" && (
+          <FadeInView delay={200} style={styles.energyContainer}>
+            <View style={styles.energyRow}>
+              {WAKE_OPTIONS.map((minutes) => (
+                <Pressable key={minutes} style={styles.energyButton} onPress={() => handleWakeChoice(minutes)}>
+                  <Text style={styles.energyText}>{formatWake(minutes)}</Text>
+                </Pressable>
+              ))}
             </View>
           </FadeInView>
         )}

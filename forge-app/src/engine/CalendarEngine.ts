@@ -1,9 +1,10 @@
 import * as Calendar from "expo-calendar";
 import type { CalendarEvent, CalendarPattern, CalendarRecurrence, CalendarSyncResult } from "../types/calendar";
 import type { Commitment } from "../types/commitment";
+import { localDate } from "../day/ForgeDay";
 
 function formatDateKey(date: Date): string {
-  return date.toISOString().split("T")[0];
+  return localDate(date);
 }
 
 function formatTime(date: Date): string {

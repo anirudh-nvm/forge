@@ -3,6 +3,7 @@ import type { ChatParams, ChatResult } from "../ai/types/AIResponse";
 import { StorageEngine } from "../storage/StorageEngine";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isKept } from "../types/commitment";
+import { forgeDate } from "../day/ForgeDay";
 
 function parseTimeToMinutes(timeStr: string): number {
   const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
@@ -192,7 +193,7 @@ export class DailyReflectionEngine {
   }
 
   static async hasReflectedToday(): Promise<boolean> {
-    const today = new Date().toISOString().split("T")[0];
+    const today = forgeDate();
     const existing = await this.load(today);
     return existing !== null;
   }

@@ -7,6 +7,7 @@ import type {
   LearningReport,
 } from "./ExperimentTypes";
 import { StorageEngine } from "../storage/StorageEngine";
+import { addDays, forgeDate } from "../day/ForgeDay";
 
 let experiments: Experiment[] = [];
 let loaded = false;
@@ -20,7 +21,7 @@ function persist(): void {
 }
 
 function todayStr(): string {
-  return new Date().toISOString().split("T")[0];
+  return forgeDate();
 }
 
 export async function loadExperiments(): Promise<void> {
@@ -53,10 +54,7 @@ export function create(params: {
   metrics: ExperimentMetric[];
   window?: Experiment["window"];
 }): Experiment {
-  const now = new Date();
   const startDate = todayStr();
-  const endDate = new Date(now);
-  endDate.setDate(endDate.getDate() + params.durationDays);
 
   const experiment: Experiment = {
     id: generateId(),
@@ -65,11 +63,11 @@ export function create(params: {
     commitmentTitle: params.commitmentTitle,
     status: "proposed",
     startDate,
-    endDate: endDate.toISOString().split("T")[0],
+    endDate: addDays(startDate, params.durationDays),
     metrics: params.metrics.map((m) => ({ ...m })),
     window: params.window,
     notes: [],
-    createdAt: now.toISOString(),
+    createdAt: new Date().toISOString(),
   };
 
   experiments.push(experiment);

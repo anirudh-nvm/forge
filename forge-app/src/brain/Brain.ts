@@ -26,6 +26,7 @@ import { generatePredictions, formatPredictions } from "../memory/PredictionEngi
 import { analyzePlan } from "./PlanningAnalyzer";
 import { explainAnalysis } from "./PlanExplainer";
 import { negotiatePlan } from "./NegotiationEngine";
+import { forgeDate } from "../day/ForgeDay";
 
 export type { BrainDeps } from "./types";
 
@@ -213,7 +214,7 @@ export async function generatePlan(input: BrainInput, deps?: BrainDeps): Promise
     try {
       const context = {
         priorities: input.priorities,
-        currentDate: input.currentTime.toISOString().split("T")[0],
+        currentDate: forgeDate(input.currentTime),
       };
 
       llmContract = await ConversationEngine.understandConversation(input.conversation, context, deps.ai);
@@ -403,6 +404,12 @@ export async function generatePlan(input: BrainInput, deps?: BrainDeps): Promise
     ({ plan, logs: schedulerLogs } = schedule(flexibleTasks.map((t, i) => (noRoom.has(t.title) ? original[i] : t))));
   }
   allLogs.push(...schedulerLogs);
+  if (input.afterSleep) {
+    plan = {
+      ...plan,
+      unscheduled: plan.unscheduled.map((u) => ({ ...u, reason: u.reason.replace(/has already passed today$/, "is before you wake up") })),
+    };
+  }
 
   if (input.calendarEvents && input.calendarEvents.length > 0) {
     plan.calendarEvents = input.calendarEvents;
