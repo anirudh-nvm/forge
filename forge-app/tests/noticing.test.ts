@@ -18,10 +18,10 @@ function c(title: string, kept: boolean, extra: Partial<Commitment> = {}): Commi
   };
 }
 
-/** `n` days before 2026-12-13, newest first. */
-function days(n: number, make: (i: number) => Commitment[]): PastDay[] {
+/** `n` planned days before 2026-12-13, newest first, every `step` days. */
+function days(n: number, make: (i: number) => Commitment[], step = 2): PastDay[] {
   return Array.from({ length: n }, (_, i) => ({
-    date: new Date(Date.UTC(2026, 11, 12 - i)).toISOString().slice(0, 10),
+    date: new Date(Date.UTC(2026, 11, 12 - i * step)).toISOString().slice(0, 10),
     plan: { commitments: make(i) } as PastDay["plan"],
   }));
 }
@@ -51,13 +51,15 @@ describe("what Forge notices", () => {
     expect(dsa.text).not.toMatch(/lazy|fail|should|struggl/i);
   });
 
-  it("needs the pattern on 7 different days: one bad day is never enough", () => {
+  it("needs the pattern on 7 different days over two weeks: one bad day is never enough", () => {
     const oneDay: PastDay[] = [{ date: "2026-12-12", plan: { commitments: Array.from({ length: 12 }, (_, i) => c(`Gym`, false, { id: `g${i}` })) } as PastDay["plan"] }];
     expect(noticeFrom(oneDay, TODAY)).toEqual([]);
+    // Every day for 12 days: plenty of evidence, but not yet over weeks.
+    expect(noticeFrom(days(12, () => [c("Gym", true)], 1), TODAY)).toEqual([]);
   });
 
   it("ignores fixed events, things let go on purpose, and anything older than four weeks", () => {
-    const old = days(40, (i) => (i >= 28 ? [c("Gym", false)] : []));
+    const old = days(40, (i) => (i >= 28 ? [c("Gym", false)] : []), 1);
     expect(noticeFrom(old, TODAY)).toEqual([]);
     expect(noticeFrom(days(12, () => [c("College", true, { locked: true })]), TODAY)).toEqual([]);
     expect(noticeFrom(days(12, () => [c("Gym", false, { missReason: "not_important" })]), TODAY)).toEqual([]);

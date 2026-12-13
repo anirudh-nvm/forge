@@ -32,6 +32,22 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 }
 
+/**
+ * Promises Forge won't propose a timing experiment for today: one is running
+ * or kept, or the user answered one recently.
+ */
+export function titlesNotToPropose(experiments: Experiment[], today: string): string[] {
+  return experiments
+    .filter(
+      (e) =>
+        e.status === "active" ||
+        e.status === "proposed" ||
+        (e.status === "completed" && e.adopted) ||
+        daysBetween((e.closedAt ?? e.createdAt).slice(0, 10), today) < QUIET_DAYS
+    )
+    .map((e) => e.commitmentTitle);
+}
+
 /** Pure: decide what, if anything, to bring up today. */
 export function chooseLearningPrompt(
   days: PastDay[],
@@ -46,17 +62,7 @@ export function chooseLearningPrompt(
     return { kind: "result", question: experimentResultQuestion(ended, result), experiment: ended, result };
   }
 
-  const skip = experiments
-    .filter(
-      (e) =>
-        e.status === "active" ||
-        e.status === "proposed" ||
-        (e.status === "completed" && e.adopted) ||
-        daysBetween((e.closedAt ?? e.createdAt).slice(0, 10), today) < QUIET_DAYS
-    )
-    .map((e) => e.commitmentTitle);
-
-  const insight = findTimingInsight(attempts, skip);
+  const insight = findTimingInsight(attempts, titlesNotToPropose(experiments, today));
   return insight ? { kind: "proposal", question: insightQuestion(insight), insight } : null;
 }
 

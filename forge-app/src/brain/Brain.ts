@@ -373,23 +373,35 @@ export async function generatePlan(input: BrainInput, deps?: BrainDeps): Promise
   const allFixed = [...calendarFixed, ...fixedEvents];
 
   // ── Experiments the user accepted ─────────────────────────────
+  // A preference, not a rule: when that time of day has no room today, the
+  // task goes wherever it fits rather than disappearing from the plan.
   const prefs = input.preferredWindows ?? {};
+  const original = flexibleTasks;
+  const preferred = new Set<string>();
   flexibleTasks = flexibleTasks.map((t) => {
     const window = prefs[t.title.toLowerCase()];
     const userTimed = t.constraints.some((c) => c.type !== "anytime");
     if (!window || userTimed) return t;
+    preferred.add(t.title);
     allLogs.push({ module: "Brain", message: `✓ ${t.title}: trying the ${window} (accepted experiment)` });
     return { ...t, constraints: [{ type: window }] };
   });
 
   // ── Schedule ─────────────────────────────────────────────────
-  const { plan, logs: schedulerLogs } = scheduleDay(
-    allFixed,
-    flexibleTasks,
-    constraints.map((c) => ({ description: c.description, confidence: c.confidence })),
-    [],
-    input.currentTime
-  );
+  const schedule = (tasks: FlexibleTask[]) =>
+    scheduleDay(
+      allFixed,
+      tasks,
+      constraints.map((c) => ({ description: c.description, confidence: c.confidence })),
+      [],
+      input.currentTime
+    );
+  let { plan, logs: schedulerLogs } = schedule(flexibleTasks);
+  const noRoom = new Set(plan.unscheduled.filter((u) => preferred.has(u.title)).map((u) => u.title));
+  if (noRoom.size > 0) {
+    allLogs.push({ module: "Brain", message: `✓ no room for ${[...noRoom].join(", ")} at the preferred time today; placing where it fits` });
+    ({ plan, logs: schedulerLogs } = schedule(flexibleTasks.map((t, i) => (noRoom.has(t.title) ? original[i] : t))));
+  }
   allLogs.push(...schedulerLogs);
 
   if (input.calendarEvents && input.calendarEvents.length > 0) {

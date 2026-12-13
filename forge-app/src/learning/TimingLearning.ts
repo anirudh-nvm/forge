@@ -198,7 +198,9 @@ export function evaluateExperiment(e: Experiment, attempts: Attempt[]): Experime
     (a) =>
       a.title.toLowerCase() === e.commitmentTitle.toLowerCase() &&
       a.date >= e.startDate &&
-      a.date <= e.endDate
+      a.date <= e.endDate &&
+      // Only tries at the time being tested count: on a day it had to go elsewhere, the experiment didn't run.
+      (!e.window || a.window === e.window)
   );
   const kept = during.filter((a) => a.kept).length;
   const total = during.length;
@@ -216,6 +218,9 @@ export function experimentResultQuestion(e: Experiment, r: ExperimentResult): st
   }
   if (r.outcome === "failed") {
     return `the ${name}${where} experiment didn't change much: ${times(r.kept, r.total)}. that's useful to know. want to keep it anyway?`;
+  }
+  if (e.window) {
+    return `the ${name}${where} week ended with only ${r.total} day${r.total === 1 ? "" : "s"} it fit ${IN_WINDOW[e.window]}, not enough to tell. want to keep planning it that way when it fits?`;
   }
   return `the ${name}${where} week ended without enough days to tell (${times(r.kept, r.total)}). want to keep planning it that way?`;
 }

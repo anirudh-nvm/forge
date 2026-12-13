@@ -48,7 +48,7 @@ import { buildPredictionContext, formatPredictionsForLLM } from "../ai/Predictio
 import { buildHigherSelfChatContext, type HigherSelfChatContext } from "../ai/HigherSelfContext";
 import type { Prediction } from "../memory/PredictionEngine";
 import type { HigherSelfMessage } from "../memory/HigherSelf";
-import { carryOverQuestion, carryOverText, type CarriedPromise } from "../day/CarryOver";
+import { carryOverQuestion, carryOverText, stillCarried, type CarriedPromise } from "../day/CarryOver";
 import { StorageEngine } from "../storage/StorageEngine";
 import { DIRECTION_SUGGESTIONS, normalizeDirection } from "../identity/IdentityLink";
 import {
@@ -110,7 +110,9 @@ export default function ConversationScreen() {
   const [higherSelfMessage, setHigherSelfMessage] = useState<HigherSelfMessage | null>(null);
   // Yesterday's unkept promises, offered back once; only planned if the user says so.
   const [carried, setCarried] = useState<CarriedPromise[]>([]);
-  const [carryText, setCarryText] = useState("");
+  // The carried promises the user said yes to; the text is built at send time.
+  const [carryAccepted, setCarryAccepted] = useState<CarriedPromise[]>([]);
+  const carryText = carryAccepted.length > 0 ? carryOverText(carryAccepted) : "";
   const [directionSuggestions, setDirectionSuggestions] = useState<string[]>(DIRECTION_SUGGESTIONS.other);
   const [directionSnoozed, setDirectionSnoozed] = useState(false);
   // At most one thing Forge learned from past days, offered as a choice.
@@ -262,7 +264,7 @@ export default function ConversationScreen() {
 
   const handleCarryChoice = async (carry: boolean) => {
     await StorageEngine.clearCarryOver().catch(() => {});
-    if (carry) setCarryText(carryOverText(carried));
+    if (carry) setCarryAccepted(carried);
     setChatHistory((prev) => [
       ...prev,
       { role: "user", text: carry ? "carry it over" : "let it go" },
@@ -316,7 +318,11 @@ export default function ConversationScreen() {
     if (!inputText.trim() && !selectedImage && !recordedUri) return;
 
     const userMessage = inputText.trim();
-    const fullContext = [carryText, pendingContext, userMessage].filter(Boolean).join("\n");
+    // Checked against everything said so far, so a follow-up message can't re-add it.
+    const stillOwed = stillCarried(carryAccepted, `${pendingContext ?? ""} ${userMessage}`);
+    const fullContext = [stillOwed.length > 0 ? carryOverText(stillOwed) : "", pendingContext, userMessage]
+      .filter(Boolean)
+      .join("\n");
 
     setInputText("");
     setSelectedImage(null);
