@@ -9,10 +9,16 @@
       "@/assets/*": [
         "./assets/*"
       ]
-    }
+    },
+    "preserveSymlinks": true
   },
   "include": [
     "**/*.ts",
     "**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "node_modules.nosync",
+    "ios.nosync"
   ]
 }

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/types/navigation";
 
@@ -24,6 +24,7 @@ import { getPersonalizedGreeting } from "../utils/greeting";
 import { narratePlan } from "../brain/PlanNarrator";
 import type { PlanStatus, TodayPlan } from "../types/todayPlan";
 import { displayTitle, isKept, type Commitment } from "../types/commitment";
+import { StorageEngine } from "../storage/StorageEngine";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Today">;
 
@@ -150,6 +151,22 @@ function getEmptyDayMessage(plan: TodayPlan): string {
 
 export default function TodayScreen() {
   const navigation = useNavigation<Nav>();
+  // A quiet link while this week's letter is unread; it goes once it's opened.
+  const [unreadLetter, setUnreadLetter] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      StorageEngine.loadWeeklyLetters()
+        .then((letters) => {
+          const latest = letters[letters.length - 1];
+          if (!cancelled) setUnreadLetter(!!latest && !latest.readAt);
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
   const { todayPlan, personality, approvePlan, isLoading, trustScore, userName } = useForge();
   const { openPanel } = useAIDevPanel();
   const dayState = useDayState(todayPlan);
@@ -214,6 +231,14 @@ export default function TodayScreen() {
             <Text style={styles.greeting}>{getPersonalizedGreeting(userName)}</Text>
           </Pressable>
         </FadeInView>
+
+        {unreadLetter && (
+          <FadeInView delay={300}>
+            <Pressable onPress={() => navigation.navigate("WeeklyLetter")}>
+              <Text style={styles.letterLink}>a letter from this week →</Text>
+            </Pressable>
+          </FadeInView>
+        )}
 
         {!brief?.subheadline && (
           <FadeInView delay={400}>
@@ -580,6 +605,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 24,
     paddingTop: 48,
+  },
+  letterLink: {
+    fontSize: Typography.footnote,
+    fontFamily: FontFamily.regular,
+    color: Colors.muted,
+    marginBottom: 4,
   },
   greeting: {
     fontSize: Typography.title,

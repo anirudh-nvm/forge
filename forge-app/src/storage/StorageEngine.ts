@@ -3,6 +3,7 @@ import type { TodayPlan, TrustScore, Session } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import type { DayArchive } from "../engine/LifecycleEngine";
 import type { CarriedPromise } from "../day/CarryOver";
+import type { WeeklyLetter } from "../experience/WeeklyLetter";
 import type { TimelineEvent } from "../types/events";
 import type { Experiment } from "../memory/ExperimentTypes";
 import type { PlanningProfile } from "../adaptive/AdaptiveTypes";
@@ -65,6 +66,7 @@ const KEYS = {
   DAY_ARCHIVES: "forge:day_archives",
   CARRY_OVER: "forge:carry_over",
   DIRECTION_SKIPPED_AT: "forge:direction_skipped_at",
+  WEEKLY_LETTERS: "forge:weekly_letters",
   TIMELINE: "forge:timeline",
   EXPERIMENTS: "forge:experiments",
   PLANNING_PROFILE: "forge:planning_profile",
@@ -182,6 +184,19 @@ export class StorageEngine {
 
   static async loadDirectionSkippedAt(): Promise<string | null> {
     return AsyncStorage.getItem(KEYS.DIRECTION_SKIPPED_AT);
+  }
+
+  static async loadWeeklyLetters(): Promise<WeeklyLetter[]> {
+    const data = await AsyncStorage.getItem(KEYS.WEEKLY_LETTERS);
+    return data ? JSON.parse(data) : [];
+  }
+
+  /** Adds or replaces the letter for its week; keeps the last year of letters. */
+  static async saveWeeklyLetter(letter: WeeklyLetter): Promise<void> {
+    const letters = (await StorageEngine.loadWeeklyLetters()).filter((l) => l.weekEnding !== letter.weekEnding);
+    letters.push(letter);
+    letters.sort((a, b) => a.weekEnding.localeCompare(b.weekEnding));
+    await AsyncStorage.setItem(KEYS.WEEKLY_LETTERS, JSON.stringify(letters.slice(-52)));
   }
 
   static async clearCarryOver(): Promise<void> {
