@@ -23,6 +23,7 @@ import type { PlanStatus, TodayPlan } from "../types/todayPlan";
 import { displayTitle, isKept, type Commitment } from "../types/commitment";
 import { StorageEngine } from "../storage/StorageEngine";
 import { protectedNames } from "../day/Protecting";
+import { reflectionReady } from "../day/DayEnd";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Today">;
 
@@ -553,7 +554,7 @@ export default function TodayScreen() {
           </Pressable>
         )}
 
-        {todayPlan && commitments.length > 0 && commitments.every((c) => c.completed) && (
+        {todayPlan && reflectionReady(commitments, getNowMinutes()) && (
           <Pressable style={styles.reflectButton} onPress={handleReflect}>
             <Text style={styles.reflectButtonText}>reflect on today</Text>
           </Pressable>

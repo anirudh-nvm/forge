@@ -28,6 +28,7 @@ import { addTaskCheckIn } from "../ai/ConversationThreadEngine";
 import type { IdentityProgress } from "../identity/IdentityTypes";
 import type { TaskCheckInResponse } from "../types/companion";
 import { displayTitle, MISS_REASONS, missReasonReply } from "../types/commitment";
+import { MORE_TIME_OPTIONS } from "../day/MoreTime";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Session">;
 
@@ -38,6 +39,7 @@ export default function SessionScreen() {
     isLoading,
     completeSession,
     recordMissReason,
+    extendSession,
     trustScore,
     recoveryMessage,
     resumeAbandonedSession,
@@ -49,6 +51,9 @@ export default function SessionScreen() {
   // Finishing early still goes through "did you keep this promise?" —
   // ending a session must never count as kept on its own.
   const [finishingEarly, setFinishingEarly] = useState(false);
+  // "Need more time": the choice of how much, then what Forge says back.
+  const [askingMoreTime, setAskingMoreTime] = useState(false);
+  const [moreTimeNote, setMoreTimeNote] = useState<string | null>(null);
 
   if (isLoading) {
     return (
@@ -169,6 +174,26 @@ export default function SessionScreen() {
     </View>
   );
 
+  const moreTimeChoice = (
+    <View>
+      <Body>how much more?</Body>
+      <View style={{ height: Spacing.lg }} />
+      {MORE_TIME_OPTIONS.map((minutes) => (
+        <View key={minutes}>
+          <Button
+            title={`${minutes} minutes`}
+            onPress={() => {
+              setMoreTimeNote(extendSession(minutes));
+              setAskingMoreTime(false);
+            }}
+          />
+          <View style={{ height: Spacing.sm }} />
+        </View>
+      ))}
+      <Button title="Never mind" onPress={() => setAskingMoreTime(false)} />
+    </View>
+  );
+
   const missed = currentSession.outcome === "notCompleted" || currentSession.outcome === "skipped";
 
   // After a promise isn't kept Forge asks what happened, once, and learns
@@ -276,17 +301,21 @@ export default function SessionScreen() {
         </View>
       )}
 
-      {sessionState === "active" && !finishingEarly && (
+      {askingMoreTime && !currentSession.outcome && moreTimeChoice}
+
+      {sessionState === "active" && !finishingEarly && !askingMoreTime && (
         <View>
           <Text style={styles.timer}>{formatCountdown(timeRemaining)}</Text>
 
           <View style={{ height: Spacing.lg }} />
 
-          <Body>forget everything else.</Body>
+          <Body>{moreTimeNote ?? "forget everything else."}</Body>
 
           <View style={{ height: Spacing.xl }} />
 
           <Button title="I'm done" onPress={() => setFinishingEarly(true)} />
+          <View style={{ height: Spacing.sm }} />
+          <Button title="Need more time" onPress={() => setAskingMoreTime(true)} />
           <View style={{ height: Spacing.sm }} />
           <Button title="Skip this one" onPress={() => completeSession("skipped")} />
         </View>
@@ -296,14 +325,16 @@ export default function SessionScreen() {
 
       {!currentSession.outcome && (sessionState === "completed" || (sessionState === "active" && finishingEarly)) && outcomeQuestion}
 
-      {sessionState === "missed" && !currentSession.outcome && (
+      {sessionState === "missed" && !currentSession.outcome && !askingMoreTime && (
         <View>
-          <Body>this slot has ended.</Body>
+          <Body>{moreTimeNote ?? "this slot has ended."}</Body>
 
           <View style={{ height: Spacing.xl }} />
 
           {outcomeQuestion}
 
+          <View style={{ height: Spacing.sm }} />
+          <Button title="Need more time" onPress={() => setAskingMoreTime(true)} />
           <View style={{ height: Spacing.sm }} />
           <Button
             title="Skip this one"
