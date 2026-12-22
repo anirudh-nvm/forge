@@ -49,13 +49,14 @@ Reflections observe. In conversation, Forge is a mentor: it answers what the use
 - **Never invents a past.** The model only gets facts counted from archived days (`MentorEvidence.ts`). Any sentence about the user's history that those facts, or the user's own words, don't support is removed before it is shown (`keepSupportedClaims`).
 - **Respects "not now".** A subject the user closed is left out of the evidence.
 - **Never plans.** The mentor writes the day down in plain words. The user taps "plan this", and only then does the on-device planner schedule it.
+- **Remembers in the open.** Why a goal matters, what gets in the way, what helps, and big dates are kept only in the user's own words (`ToldMemory.ts`), shown as they are saved, and listed on "what forge knows". Sensitive things are asked about first. Self-harm or danger is never kept.
 - **Fails honestly.** If an attachment can't be understood, Forge says so and keeps it, instead of answering as if it had.
 
 Voice notes, photos and videos are sent to Google's Gemini to be understood. The app says so where they are attached.
 
 ## What the LLM Never Sees
 
-- Raw conversation logs from other days (today's conversation is sent, so it can answer)
+- Raw conversation logs from other days (today's conversation and the short remembered notes are sent, so it can answer)
 - Regex patterns
 - Scheduler internals
 - Scoring algorithms

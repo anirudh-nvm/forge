@@ -4,6 +4,7 @@ import { buildMentorConversationPrompt, type MentorConversationContext } from ".
 import { jsonWithRetry } from "../RetryEngine";
 import { classifyError, type GracefulFailure } from "../GracefulFailure";
 import { Logger } from "../debug/Logger";
+import { considerMemory, describeMemory, resolveForget, stem, type MemoryOffer, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorTurn = {
   /** What was said out loud, word for word. */
@@ -13,6 +14,10 @@ export type MentorTurn = {
   reply: string;
   /** Today in plain words, for the user to confirm before the planner gets it. */
   day: string;
+  /** Something they said that is worth keeping, already checked against their words. */
+  remember: MemoryOffer | null;
+  /** What they asked to forget. Only their yes deletes it. */
+  forget: ToldMemory | null;
 };
 
 export type MentorTurnResult = { ok: true; turn: MentorTurn } | { ok: false; failure: GracefulFailure };
@@ -32,6 +37,11 @@ const CLAIM = /\b\d+\s+(?:out\s+)?of\s+(?:\w+\s+){0,3}?\d+\b|\b\d+\s?%|\b(?:\d+\
 const PAST_TIME = /\b(?:yesterday|last (?:night|week|month|time|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|past (?:week|month|few \w+)|(?:few|couple of) (?:days|weeks) ago|both times|every time|lately|recently)\b/gi;
 /** Telling the user what they did or said. */
 const PAST_ACT = /\byou(?:'ve| have| had)?(?: \w+ly| also| already| just)? (?:kept|keep|missed|skipped|tried|said|told|mentioned|promised|finished|completed|dropped|did|didn't|haven't|planned|failed|gave|managed)\b/i;
+
+/** Repeating what they said: up to the end of that thought, every word needs to be theirs. */
+const THEIR_WORDS = /\byou(?:'ve| have)?(?: also| already| just| once)? (?:said|told me|mentioned|promised)\b(.*?)(?:[,;:.!?]|$)/;
+/** Words that can join someone's facts without changing them. */
+const JOINING = new Set("matter matters important because reason care want wants wanted need needs about thing things something would could will can like".split(" "));
 
 const NUMBER_WORDS: Record<string, string> = {
   once: "1 times", twice: "2 times", one: "1", two: "2", three: "3", four: "4", five: "5",
@@ -59,6 +69,7 @@ export function keepSupportedClaims(reply: string, sources: string[]): string {
     source,
     numbers: new Set(source.match(/\d+/g) ?? []),
     topics: new Set(topics(source)),
+    stems: new Set(topics(source).map(stem)),
   }));
   return reply
     .split(/(?<=[.!?])\s+/)
@@ -66,6 +77,8 @@ export function keepSupportedClaims(reply: string, sources: string[]): string {
       const sentence = plain(original);
       const counts = sentence.match(CLAIM) ?? [];
       const times = sentence.match(PAST_TIME) ?? [];
+      const theirs = topics(THEIR_WORDS.exec(sentence)?.[1] ?? "").filter((w) => !JOINING.has(w)).map(stem);
+      if (theirs.length > 0 && !known.some((k) => theirs.every((w) => k.stems.has(w)))) return false;
       if (counts.length === 0 && times.length === 0 && !PAST_ACT.test(sentence)) return true;
       const about = topics(sentence);
       return known.some(
@@ -89,10 +102,24 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
   const heard = kinds.some((k) => k !== "image") ? text(o.heard) : "";
   const seen = kinds.some((k) => k !== "audio") ? text(o.seen) : "";
   const day = text(o.day);
+  const told = input.memories.map((m) => `${describeMemory(m)}. ${m.quote}`);
   const said = input.history.filter((m) => m.role === "user").map((m) => m.text);
-  const reply = keepSupportedClaims(text(o.reply), [...input.evidence, ...said, input.text, heard, seen, day]);
+  const reply = keepSupportedClaims(text(o.reply), [...input.evidence, ...told, ...said, input.text, heard, seen, day]);
   if (!reply && !day && !heard) return null;
-  return { heard, seen, day, reply: reply || (day ? "here's what i have for today." : "i hear you. tell me more.") };
+  const forget = resolveForget(o.forget, input.memories);
+  const remember = forget
+    ? null
+    : considerMemory(o.remember, {
+        saved: input.memories,
+        typed: input.text,
+        heard,
+        saidBefore: said,
+        direction: input.direction,
+        declined: input.declined,
+        today: input.today,
+        newId: `told_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      });
+  return { heard, seen, day, remember, forget, reply: reply || (day ? "here's what i have for today." : "i hear you. tell me more.") };
 }
 
 export function createMentorConversationService(client: AIClient) {

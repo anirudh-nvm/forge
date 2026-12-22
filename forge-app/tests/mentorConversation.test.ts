@@ -16,6 +16,7 @@ import {
 import { buildMentorConversationPrompt } from "../src/ai/prompts/MentorConversationPrompt";
 import { buildMentorEvidence, type EvidenceInput } from "../src/mentor/MentorEvidence";
 import { generatePlan } from "../src/brain/Brain";
+import { memoryLines, type ToldMemory } from "../src/mentor/ToldMemory";
 import type { Commitment } from "../src/types/commitment";
 import type { PastDay } from "../src/learning/TimingLearning";
 
@@ -31,6 +32,10 @@ function turnInput(over: Partial<MentorTurnInput> = {}): MentorTurnInput {
     evidence: [],
     personality: "mentor",
     now: new Date(2026, 11, 22, 9),
+    memories: [],
+    direction: null,
+    declined: [],
+    today: "2026-12-22",
     ...over,
   };
 }
@@ -176,7 +181,7 @@ describe("a turn with the mentor", () => {
     vi.stubGlobal("fetch", fetchMock);
     const service = createMentorConversationService(new AIClient(new GeminiProvider({ apiKey: "k" })));
     const result = await service.respond(turnInput({ media: [AUDIO], daySoFar: "college 9am to 5pm", evidence: ["gym: kept 2 of 7"] }));
-    expect(result).toEqual({ ok: true, turn: { heard: "gym at six", seen: "", reply: "evening again?", day: "gym at 6pm" } });
+    expect(result).toEqual({ ok: true, turn: { heard: "gym at six", seen: "", reply: "evening again?", day: "gym at 6pm", remember: null, forget: null } });
     const sent = fetchMock.mock.calls[0][1].body as string;
     expect(sent).toContain("gym: kept 2 of 7");
     expect(sent).toContain("college 9am to 5pm");
@@ -193,6 +198,65 @@ describe("a turn with the mentor", () => {
     const ctx = { ...turnInput({ text: "hi" }), attached: [] };
     expect(buildMentorConversationPrompt({ ...ctx, personality: "quiet" }).system).toContain("quiet mentor");
     expect(buildMentorConversationPrompt({ ...ctx, personality: "mentor" }).system).toContain("real mentor");
+  });
+});
+
+describe("what it remembers", () => {
+  const SAID = "i want this internship so my family can stop worrying";
+  const FAMILY: ToldMemory = {
+    id: "a", kind: "reason", note: "the internship is for your family", quote: SAID, toldOn: "2026-12-20",
+  };
+  const remember = {
+    kind: "reason", note: "the internship is for your family", quote: SAID, on: null, replaces: null, sensitive: false,
+  };
+  const prompt = (over: Partial<MentorTurnInput> = {}) =>
+    buildMentorConversationPrompt({ ...turnInput({ text: "hi", ...over }), attached: [] }).user;
+
+  it("tells the mentor what it knows, and today's date", () => {
+    const user = prompt({ memories: [FAMILY] });
+    expect(user).toContain(memoryLines([FAMILY])[0]);
+    expect(user).toContain("Tuesday, December 22, 2026");
+  });
+
+  it("says plainly when it knows nothing yet", () => {
+    expect(prompt()).toContain("what they have told you before:\n- nothing yet.");
+  });
+
+  it("turns a suggestion into an offer", () => {
+    const turn = parseMentorTurn({ reply: "that's a real reason.", remember }, turnInput({ text: SAID }));
+    expect(turn?.remember?.status).toBe("save");
+    expect(turn?.remember?.memory.toldOn).toBe("2026-12-22");
+    expect(turn?.forget).toBeNull();
+  });
+
+  it("a bad suggestion never costs the reply", () => {
+    const turn = parseMentorTurn({ reply: "okay.", remember: 7, forget: {} }, turnInput({ text: SAID }));
+    expect(turn).toMatchObject({ reply: "okay.", remember: null, forget: null });
+  });
+
+  it("never remembers from a photo", () => {
+    const turn = parseMentorTurn({ reply: "nice.", heard: SAID, seen: SAID, remember }, turnInput({ media: [PHOTO] }));
+    expect(turn?.remember).toBeNull();
+  });
+
+  it("does not remember and forget in one turn", () => {
+    const turn = parseMentorTurn({ reply: "okay.", remember, forget: "m1" }, turnInput({ text: SAID, memories: [{ ...FAMILY, note: "x" }] }));
+    expect(turn?.forget?.id).toBe("a");
+    expect(turn?.remember).toBeNull();
+  });
+
+  it("can quote a memory back, but not change it", () => {
+    const say = (reply: string) =>
+      parseMentorTurn({ reply: `${reply} what now?` }, turnInput({ text: "skip dsa", memories: [FAMILY] }))?.reply;
+    for (const ok of [
+      "you said the internship is for your family.",
+      "you said the internship matters because of your family.",
+      "you told me you want your family to stop worrying, so why skip dsa?",
+    ]) {
+      expect(say(ok)).toBe(`${ok} what now?`);
+    }
+    expect(say("you said the internship is for your brother.")).toBe("what now?");
+    expect(say("you told me your family needs money.")).toBe("what now?");
   });
 });
 

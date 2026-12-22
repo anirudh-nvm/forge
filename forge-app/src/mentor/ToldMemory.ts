@@ -82,7 +82,7 @@ const FILLER = new Set(
 
 const wordsOf = (s: string) => plain(s).match(/[\p{L}\p{M}\p{N}']+/gu)?.map((w) => w.replace(/^'+|'+$/g, "")).filter(Boolean) ?? [];
 
-function stem(word: string): string {
+export function stem(word: string): string {
   if (NEGATION.test(word)) return "not";
   let w = word.replace(/'s$/, "").replace(/'/g, "");
   for (const suffix of ["ing", "ies", "ied", "es", "ed", "s"]) {
