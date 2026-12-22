@@ -14,6 +14,8 @@ import {
 } from "../media/Attachments";
 import { loadMentorEvidence } from "../mentor/MentorEvidence";
 import { answerNotice, closeOpenQuestion, noticeFor, type MemoryNotice, type NoticeAction } from "../mentor/MemoryNotice";
+import { agree, withQuestion, type PlannedDay } from "../mentor/MentorChanges";
+import type { DayChange } from "../day/PlaceChanges";
 import type { ToldMemory } from "../mentor/ToldMemory";
 import { loadTold, memoryEra } from "../mentor/ToldMemoryStore";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
@@ -24,22 +26,26 @@ type SendContext = {
   energy?: EnergyLevel;
   personality: MentorPersonality;
   now: Date;
+  /** Set when the day is already planned and they are changing it. */
+  planned?: PlannedDay;
 };
 
 /**
  * Talking with the mentor: the messages, the message being written, sending,
  * and what Forge remembers from it. Any screen can hold a conversation with it.
  */
-export function useMentorChat() {
+export function useMentorChat(opening?: string) {
   const { userName, lifeDirection, priorities } = useForge();
   const { converse } = useConversation();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => (opening ? [{ id: "opening", role: "forge", text: opening }] : []));
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   // A voice note that didn't get through, kept so it needn't be said twice.
   const [unheard, setUnheard] = useState<Attachment | null>(null);
   // Today as understood so far. Nothing is planned until the user says so.
   const [day, setDay] = useState("");
+  // On a planned day: what they agreed to change. Nothing changes until they tap.
+  const [changes, setChanges] = useState<DayChange[]>([]);
   const [thinking, setThinking] = useState(false);
   const [mentorHasSpoken, setMentorHasSpoken] = useState(false);
 
@@ -115,6 +121,7 @@ export function useMentorChat() {
           energy: context.energy,
           personality: context.personality,
           now: context.now,
+          planned: context.planned,
         });
       } catch (e) {
         return giveBack(
@@ -129,7 +136,9 @@ export function useMentorChat() {
         return giveBack("i couldn't take that in just now. it's still here, so try again in a moment, or type it.");
       }
 
-      const { heard, reply, day: understood } = result.turn;
+      const { heard, day: understood } = result.turn;
+      const agreed = context.planned && result.turn.changes.length > 0 ? agree(context.planned, result.turn.changes) : null;
+      const reply = withQuestion(result.turn.reply, agreed?.question ?? null);
       attachments.forEach(discardVoiceNote);
       // Nothing is remembered that they can't see being remembered.
       const notice = here.current ? await noticeFor(result.turn, era) : undefined;
@@ -139,6 +148,7 @@ export function useMentorChat() {
         answer,
       ]);
       setDay(understood);
+      if (agreed) setChanges(agreed.changes);
       setMentorHasSpoken(true);
       return "answered";
     } finally {
@@ -163,6 +173,6 @@ export function useMentorChat() {
   };
 
   return {
-    messages, say, input, setInput, attachment, setAttachment, unheard, day, thinking, mentorHasSpoken, send, answer,
+    messages, say, input, setInput, attachment, setAttachment, unheard, day, changes, setChanges, thinking, mentorHasSpoken, send, answer,
   };
 }

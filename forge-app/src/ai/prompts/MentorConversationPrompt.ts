@@ -45,6 +45,7 @@ const CHANGES_RULES = `Their day is already planned, and they came back to talk 
 
 Rules for "changes" (at most 6, usually an empty list):
 - Only what they just asked for, or just agreed to. Never repeat a change that was already agreed. Wondering, venting or asking a question is not a change.
+- If you asked them something about a change, like when or which one gives, it is not agreed yet. When they answer, give the whole change again with the answer in it.
 - "do": "add" something new, "move" to another time, "resize" to another length, "drop" to take it off today, "keep" when they take back a change agreed earlier.
 - "id": the short id from the plan, like "c2", or "n1" for something added in this conversation. Leave it null only for "add". If two things share a name and you can't tell which they mean, ask and leave it out.
 - "title": only for "add". Short, lowercase, in their words, without the time.

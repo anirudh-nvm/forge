@@ -38,7 +38,7 @@ describe("need more time", () => {
     const tight = plan([c("DSA", "3:00 PM", "4:00 PM"), c("Gym", "4:00 PM", "5:00 PM")]);
     const result = planMoreTime(tight, "DSA", at(15, 55), 15)!;
     expect(result.ok).toBe(false);
-    expect(moreTimeMessage(result)).toBe("gym starts at 4:00 PM, so there's no room to run on. finish here, or adjust today.");
+    expect(moreTimeMessage(result)).toBe("gym starts at 4:00 PM, so there's no room to run on. finish here, or talk to forge.");
   });
 
   it("extends an ended slot from now", () => {

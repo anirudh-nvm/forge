@@ -132,6 +132,7 @@ describe("what it may say", () => {
 
   it("never touches words said to someone in danger", () => {
     expect(reply("i want to die", "i hear you. i've got you. call someone at 9 if you can.")).toContain("call someone at 9");
+    expect(turn("skip gym, i want to die", { reply: "i hear you.", changes: [{ do: "drop", id: "c3" }] })).toMatchObject({ reply: "i hear you.", changes: [] });
   });
 });
 

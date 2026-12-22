@@ -3,7 +3,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 export type RootStackParamList = {
   Conversation: undefined;
   Today: undefined;
-  Adjustment: undefined;
+  Talk: undefined;
   Commitment: { commitmentId: string };
   Session: undefined;
   Reflection: undefined;

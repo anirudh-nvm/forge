@@ -183,8 +183,8 @@ export default function TodayScreen() {
     approvePlan();
   };
 
-  const handleAdjustToday = () => {
-    navigation.navigate("Adjustment");
+  const handleTalk = () => {
+    navigation.navigate("Talk");
   };
 
   const handleReflect = () => {
@@ -220,7 +220,14 @@ export default function TodayScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+      {todayPlan && planStatus !== "archived" && (
+        <FadeInView delay={200} style={styles.corner}>
+          <Pressable style={styles.talkButton} onPress={handleTalk} accessibilityRole="button" accessibilityHint="change or add something today">
+            <Text style={styles.talkText}>talk to forge</Text>
+          </Pressable>
+        </FadeInView>
+      )}
+      <ScrollView contentContainerStyle={[styles.content, todayPlan && planStatus !== "archived" && styles.contentUnderCorner]}>
         <FadeInView delay={200}>
           <Pressable onLongPress={openPanel} delayLongPress={600}>
             <Text style={styles.greeting}>{getPersonalizedGreeting(userName)}</Text>
@@ -330,7 +337,7 @@ export default function TodayScreen() {
                   <Text style={styles.emptyDayMessage}>{getEmptyDayMessage(todayPlan)}</Text>
                   <Pressable
                     style={styles.emptyDayButton}
-                    onPress={() => navigation.navigate("Adjustment")}
+                    onPress={handleTalk}
                   >
                     <Text style={styles.emptyDayButtonText}>plan something for later</Text>
                   </Pressable>
@@ -523,30 +530,14 @@ export default function TodayScreen() {
         )}
 
         {todayPlan && planStatus === "draft" && (showFullSchedule || !(dayState.phase === "active_commitment" && dayState.currentCommitment)) && (
-          <>
-            <Pressable style={styles.primaryButton} onPress={handleLooksGood}>
-              <Text style={styles.primaryButtonText}>looks good</Text>
-            </Pressable>
-            <Pressable style={styles.secondaryButton} onPress={handleAdjustToday}>
-              <Text style={styles.secondaryButtonText}>adjust today</Text>
-            </Pressable>
-          </>
+          <Pressable style={styles.primaryButton} onPress={handleLooksGood}>
+            <Text style={styles.primaryButtonText}>looks good</Text>
+          </Pressable>
         )}
 
         {todayPlan && planStatus === "active" && !showFullSchedule && dayState.phase === "active_commitment" && dayState.currentCommitment && (
-          <>
-            <Pressable style={styles.primaryButton} onPress={handleAdjustToday}>
-              <Text style={styles.primaryButtonText}>adjust today</Text>
-            </Pressable>
-            <Pressable style={styles.secondaryButton} onPress={() => setShowFullSchedule(true)}>
-              <Text style={styles.secondaryButtonText}>view today's schedule</Text>
-            </Pressable>
-          </>
-        )}
-
-        {todayPlan && planStatus === "active" && (showFullSchedule || !(dayState.phase === "active_commitment" && dayState.currentCommitment)) && (
-          <Pressable style={styles.primaryButton} onPress={handleAdjustToday}>
-            <Text style={styles.primaryButtonText}>adjust today</Text>
+          <Pressable style={styles.secondaryButton} onPress={() => setShowFullSchedule(true)}>
+            <Text style={styles.secondaryButtonText}>view today's schedule</Text>
           </Pressable>
         )}
 
@@ -596,6 +587,27 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 24,
     paddingTop: 48,
+  },
+  contentUnderCorner: {
+    paddingTop: 0,
+  },
+  corner: {
+    alignItems: "flex-end",
+    paddingHorizontal: 24,
+    paddingTop: 12,
+  },
+  talkButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 22,
+    backgroundColor: Colors.surface,
+  },
+  talkText: {
+    fontSize: Typography.callout,
+    fontFamily: FontFamily.medium,
+    color: Colors.primary,
   },
   protectedItem: {
     fontSize: Math.round(Typography.body * 1.1),

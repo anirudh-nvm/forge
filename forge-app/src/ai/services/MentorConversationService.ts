@@ -5,7 +5,7 @@ import { jsonWithRetry } from "../RetryEngine";
 import { classifyError, type GracefulFailure } from "../GracefulFailure";
 import { Logger } from "../debug/Logger";
 import type { DayChange } from "../../day/PlaceChanges";
-import { keepKnownTimes, plannedSources, readChanges } from "../../mentor/MentorChanges";
+import { keepKnownTimes, plannedSources, readChanges, withQuestion } from "../../mentor/MentorChanges";
 import { considerMemory, describeMemory, meansTheLastThing, resolveForget, soundsLikeDanger, soundsUnwell, stem, type MemoryOffer, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorTurn = {
@@ -119,13 +119,13 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
   const inDanger = soundsLikeDanger(theirs);
   const unwell = soundsUnwell(theirs);
   const { planned } = input;
-  const { changes, ask } = planned ? readChanges(o.changes, planned, [input.text, heard, seen, ...said].join("\n")) : { changes: [], ask: "" };
+  const { changes, ask } = planned && !inDanger ? readChanges(o.changes, planned, [input.text, heard, seen, ...said].join("\n")) : { changes: [], ask: "" };
   const sources = [...(unwell ? [] : input.evidence), ...told, ...said, input.text, heard, seen, day];
   let reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), planned ? [...sources, ...plannedSources(planned)] : sources);
   if (planned && !inDanger) reply = keepKnownTimes(reply, planned, changes, sources.join("\n"));
   if (!text(o.reply) && !day && !heard && changes.length === 0) return null;
   if (changes.length > 0 && !reply) reply = "have a look at this.";
-  if (ask) reply = [reply, ask].filter(Boolean).join(" ");
+  reply = withQuestion(reply, ask || null);
   const forget = resolveForget(o.forget, input.memories);
   const remember = forget
     ? null

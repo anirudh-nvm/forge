@@ -4,10 +4,12 @@
  * can place, and drops whatever the user didn't say.
  */
 import { mergeChanges, placeChanges, spoken, usualMinutes, isOnCalendar, type DayChange, type DayPart } from "../day/PlaceChanges";
+import { changesFromText } from "../day/ChangesFromText";
 import { timesIn } from "../day/DayAhead";
 import { displayTitle, type Commitment } from "../types/commitment";
 import type { TodayPlan } from "../types/todayPlan";
 import { parseTimeToMinutes } from "../utils/timeUtils";
+import { soundsLikeDanger } from "./ToldMemory";
 
 export type PlannedDay = {
   plan: TodayPlan;
@@ -187,4 +189,35 @@ export function keepKnownTimes(reply: string, planned: PlannedDay, changes: DayC
     })
     .join(" ")
     .trim();
+}
+
+/** What is agreed after this message. Anything that can't be done becomes a question instead of staying in the way. */
+export function agree(planned: PlannedDay, next: DayChange[]): { changes: DayChange[]; question: string | null } {
+  const { plan, now, activeId, soFar } = planned;
+  const all = mergeChanges(soFar, next, plan.commitments.map((c) => c.id));
+  const { left, question } = placeChanges(plan, all, now, activeId);
+  return { changes: all.filter((c) => !left.includes(c)), question };
+}
+
+/** One question at a time, and the one the phone needs answered wins. */
+export function withQuestion(reply: string, question: string | null): string {
+  if (!question) return reply;
+  return [...reply.split(/(?<=[.!?])\s+/).filter((s) => s && !s.endsWith("?")), question].join(" ");
+}
+
+/** When the mentor can't be reached: simple changes still work, and nobody in danger is handed a schedule. */
+export function answerOffline(text: string, planned: PlannedDay): { changes: DayChange[]; reply: string } {
+  const { plan, now, activeId, soFar } = planned;
+  if (soundsLikeDanger(text)) {
+    return {
+      changes: soFar,
+      reply: "i'm really glad you said that. i can't answer properly right now, and you shouldn't be alone with this. please call someone you trust or your local emergency number now.",
+    };
+  }
+  const added = placeChanges(plan, soFar, now, activeId).plan.commitments.filter((c) => !plan.commitments.some((x) => x.id === c.id));
+  const next = changesFromText(text, { ...plan, commitments: [...plan.commitments, ...added] }, now);
+  if (next.length === 0) return { changes: soFar, reply: "i can't think that through offline, but i can still add, move or skip something." };
+  const { changes, question } = agree(planned, next);
+  const did = JSON.stringify(changes) !== JSON.stringify(soFar);
+  return { changes, reply: withQuestion(did ? "here's what i can do." : "", question) || "okay." };
 }

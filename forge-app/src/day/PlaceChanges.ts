@@ -38,6 +38,8 @@ export type Placed = {
   because: string;
   /** What could not be done, as a question to the user, or null. */
   question: string | null;
+  /** The changes behind that question. */
+  left: DayChange[];
 };
 
 const PARTS: Record<DayPart, [number, number]> = { morning: [4 * 60, 12 * 60], afternoon: [12 * 60, 17 * 60], evening: [17 * 60, 23 * 60] };
@@ -332,6 +334,7 @@ function rebuildTimeline(plan: TodayPlan, commitments: Commitment[]): TimelineIt
 export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number, activeId?: string): Placed {
   let wanted = changes;
   const questions: string[] = [];
+  const left: DayChange[] = [];
   let result: Attempt;
   for (;;) {
     try {
@@ -340,6 +343,7 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
     } catch (e) {
       if (!(e instanceof CannotPlace)) throw e;
       questions.push(e.question);
+      left.push(e.change);
       wanted = wanted.filter((c) => c !== e.change);
     }
   }
@@ -366,7 +370,7 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
   rows.sort((a, b) => parseTimeToMinutes(a.time) - parseTimeToMinutes(b.time) || goes(a) - goes(b));
 
   const question = questions.length > 0 ? [...new Set(questions)].join(" ") : null;
-  if (rows.length === 0) return { plan, rows, because: "", question };
+  if (rows.length === 0) return { plan, rows, because: "", question, left };
   const because = [
     ...rows.filter((r) => r.madeRoom).map((r) => {
       const earlier = parseTimeToMinutes(r.time) < parseTimeToMinutes(r.was!);
@@ -385,6 +389,7 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
     rows,
     because,
     question,
+    left,
   };
 }
 

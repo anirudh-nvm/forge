@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
-  ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -17,9 +16,7 @@ import { Colors } from "../constants/colors";
 import { FontFamily, Typography } from "../constants/typography";
 import FadeInView from "../components/ui/FadeInView";
 import Composer from "../components/conversation/Composer";
-import MessageBubble from "../components/conversation/MessageBubble";
-import TypingIndicator from "../components/conversation/TypingIndicator";
-import MemoryLine from "../components/conversation/MemoryLine";
+import ChatThread from "../components/conversation/ChatThread";
 import { useConversation } from "../ai/ConversationProvider";
 import { useMentorChat } from "../hooks/useMentorChat";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
@@ -122,7 +119,6 @@ export default function ConversationScreen() {
   const carriedRef = useRef<CarriedPromise[]>([]);
   const learningRef = useRef<LearningPrompt | null>(null);
   const startAtRef = useRef<Date | null>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     (async () => {
@@ -178,17 +174,6 @@ export default function ConversationScreen() {
 
     return () => clearTimeout(timer);
   }, [phase, referenceContext, say]);
-
-  useEffect(() => {
-    if (
-      phase === "energy_ack" ||
-      phase === "yesterday_ref" ||
-      phase === "planning_ask" ||
-      phase === "planning_complete"
-    ) {
-      scrollViewRef.current?.scrollToEnd({ animated: true });
-    }
-  }, [phase, messages]);
 
   const handleEnergySelect = async (level: EnergyLevel, label: string) => {
     setEnergy(level);
@@ -462,28 +447,7 @@ export default function ConversationScreen() {
         </View>
 
         {messages.length > 0 && (
-          <ScrollView
-            ref={scrollViewRef}
-            style={styles.chatContainer}
-            contentContainerStyle={styles.chatContent}
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
-          >
-            {messages.map((msg) => (
-              <View key={msg.id}>
-                <MessageBubble message={msg} />
-                {msg.notice && (
-                  <MemoryLine
-                    notice={msg.notice}
-                    onAction={(action) => chat.answer(msg, action)}
-                    onOpen={() => navigation.navigate("Known")}
-                  />
-                )}
-              </View>
-            ))}
-            {isUpdating && <TypingIndicator label="forge is thinking" />}
-          </ScrollView>
+          <ChatThread messages={messages} thinking={isUpdating} onAnswer={chat.answer} onOpenKnown={() => navigation.navigate("Known")} />
         )}
 
         {/* Memory Surface - shows relevant patterns during chat */}
@@ -650,15 +614,6 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 24,
     paddingTop: 48,
-    justifyContent: "center",
-  },
-  chatContainer: {
-    flex: 1,
-  },
-  chatContent: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 12,
     justifyContent: "center",
   },
   contentCompact: {
