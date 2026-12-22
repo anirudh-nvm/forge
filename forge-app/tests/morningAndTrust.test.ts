@@ -25,6 +25,17 @@ describe("today we're protecting", () => {
   it("is empty for an empty day", () => {
     expect(protectedNames([])).toEqual([]);
   });
+
+  it("leaves out what was let go, but keeps what was done", () => {
+    const at = { startTime: "6:00 PM", endTime: "7:00 PM", locked: false, priority: "medium" as const };
+    expect(
+      protectedNames([
+        { ...at, id: "a", title: "Gym", completed: true, outcome: "skipped" },
+        { ...at, id: "b", title: "DSA", completed: true, outcome: "completed" },
+        { ...at, id: "c", title: "Reading", completed: false },
+      ])
+    ).toEqual(["dsa", "reading"]);
+  });
 });
 
 describe("the trust score stays internal", () => {

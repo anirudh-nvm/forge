@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, usePreventRemove } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -100,6 +100,11 @@ export default function TalkScreen() {
   const unexplained = placed?.rows.find((r) =>
     r.kind === "let_go" && changes.some((c) => c.type === "drop" && c.id === r.id && !c.reason && !c.tomorrow)
   );
+  // The question needs the room the keyboard takes: with it open, the card hides Forge's reply.
+  const askingId = showCard ? unexplained?.id : undefined;
+  useEffect(() => {
+    if (askingId) Keyboard.dismiss();
+  }, [askingId]);
   const ahead = todayPlan ? dayAhead(todayPlan, now, activeId) : null;
 
   return (

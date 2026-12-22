@@ -27,7 +27,7 @@ const changes = (text: string, list: object[], over: Partial<MentorTurnInput> = 
 
 describe("what the mentor is asked", () => {
   it("leaves the morning chat exactly as it was", () => {
-    expect(createHash("sha256").update(MENTOR_CONVERSATION_SYSTEM).digest("hex")).toBe("1c6f428434961fb585d692129c75675da6e53787b2559e47b3580c11844a38b0");
+    expect(createHash("sha256").update(MENTOR_CONVERSATION_SYSTEM).digest("hex")).toBe("62dd28c29ca60ddd948ac0881ce28375fedca078bff6620895d7c4c1c68cceef");
     const { system, user } = buildMentorConversationPrompt({ ...input("hi", { planned: undefined }), attached: [] });
     expect(system.startsWith(MENTOR_CONVERSATION_SYSTEM)).toBe(true);
     expect(user).toContain("day so far: (nothing yet)");
