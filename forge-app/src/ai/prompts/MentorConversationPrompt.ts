@@ -1,5 +1,6 @@
 import type { MentorPersonality } from "../../onboarding/OnboardingTypes";
 import type { EnergyLevel } from "../../types/companion";
+import { planLines, type PlannedDay } from "../../mentor/MentorChanges";
 import { meansTheLastThing, memoryLines, soundsLikeDanger, soundsUnwell, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorChatLine = { role: "user" | "forge"; text: string };
@@ -23,7 +24,46 @@ export type MentorConversationContext = {
   energy?: EnergyLevel;
   personality: MentorPersonality;
   now: Date;
+  /** Set once the day is planned: now they are changing it, not making it. */
+  planned?: PlannedDay;
 };
+
+const DAY_FIELD = `  "day": "everything they want in TODAY's plan so far, or empty",`;
+
+const DAY_RULES = `Rules for "day":
+- One simple line in English like: college 9am to 5pm, gym at 6pm, dsa 2 hours in 2 sessions, call mom at 8pm
+- Start from the day so far and apply what they just said: add, change and remove. Leave out anything that is not for today, or that is already over at the time given as now.
+- Only what they asked for or showed as their own schedule. Never add your own suggestion unless they agreed to it. Keep times and lengths exactly as given, and never invent them.
+- Turn a timetable into the same simple form: maths 9am to 10:30am, physics lab 11am to 1pm.
+- For a rough time use "in the morning", "in the afternoon" or "in the evening". Write "tonight" as "in the evening".
+- A deadline is not a plan. Keep it out of the day, and ask in your reply when they will work on it.
+- Leave out feelings, reasons and history.`;
+
+const CHANGES_FIELD = `  "changes": [{"do": "add", "id": null, "title": "dinner with priya", "time": "20:00", "said": "at 8", "part": null, "after": null, "before": null, "shift": null, "minutes": null, "tomorrow": false}],`;
+
+const CHANGES_RULES = `Their day is already planned, and they came back to talk or to change it. The app decides where things fit, shows them a card under your reply, and changes nothing until they tap it.
+
+Rules for "changes" (at most 6, usually an empty list):
+- Only what they just asked for, or just agreed to. Never repeat a change that was already agreed. Wondering, venting or asking a question is not a change.
+- "do": "add" something new, "move" to another time, "resize" to another length, "drop" to take it off today, "keep" when they take back a change agreed earlier.
+- "id": the short id from the plan, like "c2", or "n1" for something added in this conversation. Leave it null only for "add". If two things share a name and you can't tell which they mean, ask and leave it out.
+- "title": only for "add". Short, lowercase, in their words, without the time.
+- "time": 24-hour, only when they gave one. "said": their exact words for that time. A bare hour means the next one that makes sense from now. Never choose a time for them, and never fix a clash yourself: the app moves things.
+- "part": "morning", "afternoon" or "evening" when that is all they said. "after" or "before": the id of another item when they said it that way.
+- "shift": minutes later, or negative for earlier, for "push it by 30 minutes". "minutes": how long, only when they said so. For "resize" it is the full new length.
+- "tomorrow": true when they want to drop it today and do it tomorrow. Something new for another day is not a change: tell them you can only change today.
+- "mistake": true on a "drop" only when they say it should never have been in the plan.
+- From a photo of a timetable, add or move only what is for today and not over yet.
+- Something marked finished, happening now or calendar can't be changed here. Say so kindly.
+
+When they want to drop something:
+- If it is a promise and they gave no real reason, push back at most once, with their record or their own reason, and leave the drop out of "changes" this time. If they still want to, or you already pushed, put it in and respect it in one sentence.
+- Never push when they are unwell, grieving, unsafe, or something came up that they can't control. Put the drop in right away.
+- A cancelled fixed event, like a class or meeting, is not a broken promise. Just take it off.
+
+What you say about the plan:
+- Never state a clock time that they did not say, and never say where something will land. The card shows that.
+- Never say the day is changed or updated. Something like "have a look at this" is enough.`;
 
 const VOICE: Record<MentorPersonality, string> = {
   quiet: "They asked for a quiet mentor. One short sentence. Only challenge something that clearly matters.",
@@ -66,7 +106,7 @@ Return ONLY a JSON object:
   "heard": "exact words spoken in the voice note or video, in the language spoken; empty if there was no speech",
   "seen": "the schedule, tasks, deadlines or scene visible in the photo or video, short; empty if none was sent",
   "reply": "what you say back",
-  "day": "everything they want in TODAY's plan so far, or empty",
+${DAY_FIELD}
   "remember": {"kind": "...", "note": "...", "quote": "...", "on": null, "replaces": null, "sensitive": false} when they just told you something lasting about themselves, otherwise null,
   "forget": "m2" when they ask you to forget something they told you before, otherwise null
 }
@@ -83,14 +123,9 @@ Rules for "remember" (at most one):
 
 Rules for "forget": its id, like "m2". The app asks them to confirm next, so never say it is forgotten, dropped or gone. Just say something like "okay, that's yours to decide."
 
-Rules for "day":
-- One simple line in English like: college 9am to 5pm, gym at 6pm, dsa 2 hours in 2 sessions, call mom at 8pm
-- Start from the day so far and apply what they just said: add, change and remove. Leave out anything that is not for today, or that is already over at the time given as now.
-- Only what they asked for or showed as their own schedule. Never add your own suggestion unless they agreed to it. Keep times and lengths exactly as given, and never invent them.
-- Turn a timetable into the same simple form: maths 9am to 10:30am, physics lab 11am to 1pm.
-- For a rough time use "in the morning", "in the afternoon" or "in the evening". Write "tonight" as "in the evening".
-- A deadline is not a plan. Keep it out of the day, and ask in your reply when they will work on it.
-- Leave out feelings, reasons and history.`;
+${DAY_RULES}`;
+
+const MENTOR_CHANGING_SYSTEM = MENTOR_CONVERSATION_SYSTEM.replace(DAY_FIELD, CHANGES_FIELD).replace(DAY_RULES, CHANGES_RULES);
 
 export function buildMentorConversationPrompt(ctx: MentorConversationContext): { system: string; user: string } {
   const now = ctx.now.toLocaleString("en-US", {
@@ -110,13 +145,13 @@ export function buildMentorConversationPrompt(ctx: MentorConversationContext): {
     ctx.history.length > 0
       ? `conversation so far:\n${ctx.history.map((m) => `${m.role === "user" ? "them" : "you"}: ${m.text}`).join("\n")}`
       : "",
-    `day so far: ${ctx.daySoFar || "(nothing yet)"}`,
+    ctx.planned ? planLines(ctx.planned) : `day so far: ${ctx.daySoFar || "(nothing yet)"}`,
     ctx.attached.length > 0 ? `attached now: ${ctx.attached.join(", ")}` : "",
     `they just said: ${ctx.text || "(nothing typed, see the attachment)"}`,
     before ? `they mean this, which they said before: "${before}". Fill "remember" with it, quoting it exactly.` : "",
   ];
   return {
-    system: `${MENTOR_CONVERSATION_SYSTEM}\n\n${VOICE[ctx.personality]}`,
+    system: `${ctx.planned ? MENTOR_CHANGING_SYSTEM : MENTOR_CONVERSATION_SYSTEM}\n\n${VOICE[ctx.personality]}`,
     user: sections.filter(Boolean).join("\n\n"),
   };
 }

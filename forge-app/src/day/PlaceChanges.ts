@@ -65,7 +65,7 @@ const slotOf = (c: Commitment): Slot => {
   return { c, start, end: end < start ? end + 24 * 60 : end };
 };
 
-function usualMinutes(title: string): number {
+export function usualMinutes(title: string): number {
   const known = extractEntities(title)[0]?.normalized;
   return (known && getDefaults(known)?.defaultDurationMinutes) || DEFAULT_MINUTES;
 }

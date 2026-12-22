@@ -101,3 +101,10 @@ export function nextTime(said: string, now: number): number | null {
   const possible = [am, pm].filter((t) => t < DAY_END && (t < 24 * 60 || now >= LATE)).sort((a, b) => a - b);
   return possible.find((t) => t >= now - 5) ?? possible[possible.length - 1];
 }
+
+const EVERY_TIME = new RegExp(TIME.source, "gi");
+
+/** Every time that could be meant in the text. */
+export function timesIn(text: string, now: number): number[] {
+  return (text.match(EVERY_TIME) ?? []).flatMap((said) => nextTime(said, now) ?? []);
+}

@@ -1,0 +1,190 @@
+/**
+ * Changing a planned day by talking. The mentor names items by short ids and
+ * repeats the user's words for a time; this turns that into changes the phone
+ * can place, and drops whatever the user didn't say.
+ */
+import { mergeChanges, placeChanges, spoken, usualMinutes, isOnCalendar, type DayChange, type DayPart } from "../day/PlaceChanges";
+import { timesIn } from "../day/DayAhead";
+import { displayTitle, type Commitment } from "../types/commitment";
+import type { TodayPlan } from "../types/todayPlan";
+import { parseTimeToMinutes } from "../utils/timeUtils";
+
+export type PlannedDay = {
+  plan: TodayPlan;
+  /** Day minutes. */
+  now: number;
+  activeId?: string;
+  /** Agreed in this conversation, not saved yet. */
+  soFar: DayChange[];
+};
+
+const MOST_CHANGES = 6;
+const LONGEST = 16 * 60;
+const HALF_DAY = 12 * 60;
+const PARTS = ["morning", "afternoon", "evening"];
+
+const nameOf = (c: Commitment) => displayTitle(c).toLowerCase();
+const inOrder = (plan: TodayPlan) => [...plan.commitments].sort((a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime));
+const added = (changes: DayChange[]) => changes.flatMap((c) => (c.type === "add" && c.id ? [{ ...c, id: c.id }] : []));
+
+/** Short ids to real ones: c1 is on the plan, n1 was added in this conversation. */
+function idsOf({ plan, soFar }: PlannedDay): Map<string, string> {
+  return new Map([...inOrder(plan).map((c, i) => [`c${i + 1}`, c.id] as const), ...added(soFar).map((c, i) => [`n${i + 1}`, c.id] as const)]);
+}
+
+export function planLines(planned: PlannedDay): string {
+  const { plan, soFar, activeId } = planned;
+  const short = new Map([...idsOf(planned)].map(([a, b]) => [b, a]));
+  const names = new Map(plan.commitments.map((c) => [c.id, nameOf(c)]));
+  const state = (c: Commitment) =>
+    c.completed ? "finished" : c.id === activeId ? "happening now" : isOnCalendar(c, plan) ? "calendar" : c.locked ? "fixed" : "flexible";
+  const lines = inOrder(plan).map((c) => `${short.get(c.id)} | ${nameOf(c)} | ${c.startTime} to ${c.endTime} | ${state(c)}`);
+  const agreed = soFar.map((c) => {
+    const id = short.get(c.id ?? "");
+    const at = "start" in c && c.start !== undefined ? ` at ${spoken(c.start)}` : "part" in c && c.part ? ` in the ${c.part}` : "";
+    switch (c.type) {
+      case "add":
+        return `${id} | add ${c.title.toLowerCase()}${at}${c.minutes ? ` for ${c.minutes} minutes` : ""}`;
+      case "move":
+        return `${id} | move ${names.get(c.id)}${at || ` by ${c.shift ?? 0} minutes`}`;
+      case "resize":
+        return `${id} | make ${names.get(c.id)} ${c.minutes} minutes`;
+      case "drop":
+        return `${id} | let go of ${names.get(c.id)}${c.tomorrow ? " until tomorrow" : ""}`;
+      case "keep":
+        return "";
+    }
+  });
+  return [
+    `today's plan:\n${lines.length > 0 ? lines.join("\n") : "nothing planned."}`,
+    agreed.some(Boolean) ? `changes agreed in this conversation, not saved until they tap:\n${agreed.filter(Boolean).join("\n")}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+/** What the plan itself backs up, when the mentor talks about it. */
+export function plannedSources({ plan }: PlannedDay): string[] {
+  return plan.commitments.map((c) => `today ${nameOf(c)} ${c.startTime} to ${c.endTime}${c.completed ? ` ${c.outcome === "skipped" || c.outcome === "notCompleted" ? "missed skipped" : "finished completed done"}` : " planned"}`);
+}
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : undefined);
+
+function clockTime(v: unknown): number | null {
+  const m = text(v).match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const minutes = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  if (minutes >= 28 * 60 || parseInt(m[2], 10) > 59) return null;
+  return minutes < 4 * 60 ? minutes + 24 * 60 : minutes;
+}
+
+/** The same time on a clock face, whichever half of the day. */
+const sameFace = (a: number, b: number) => (a - b) % HALF_DAY === 0;
+
+export function readChanges(raw: unknown, planned: PlannedDay, theirWords: string): { changes: DayChange[]; ask: string } {
+  if (!Array.isArray(raw)) return { changes: [], ask: "" };
+  const { plan, now, activeId, soFar } = planned;
+  const ids = idsOf(planned);
+  const changes: DayChange[] = [];
+  const unsure: string[] = [];
+  const spokenTimes = timesIn(theirWords, now);
+  // "5pm" can't mean 5 in the morning. Only a bare hour may be either, and the mentor knows dinner is at night.
+  const theirs = (time: number) => spokenTimes.some((t) => t === time) || (saidBare(theirWords, time) && time >= now - 5);
+
+  for (const item of raw.slice(0, MOST_CHANGES)) {
+    if (!item || typeof item !== "object") continue;
+    const o = item as Record<string, unknown>;
+    const kind = text(o.do);
+    const id = ids.get(text(o.id));
+    const title = text(o.title).toLowerCase().slice(0, 60);
+    const minutes = whole(o.minutes);
+    const length = minutes !== undefined && minutes >= 5 && minutes <= LONGEST ? minutes : undefined;
+    if (kind === "add" ? !title : !id) continue;
+
+    if (kind === "drop") {
+      changes.push({ type: "drop", id: id!, ...(o.tomorrow === true ? { tomorrow: true } : {}), ...(o.mistake === true ? { mistake: true } : {}) });
+      continue;
+    }
+    if (kind === "keep") {
+      changes.push({ type: "keep", id: id! });
+      continue;
+    }
+    if (kind === "resize") {
+      if (length) changes.push({ type: "resize", id: id!, minutes: length });
+      continue;
+    }
+    if (kind !== "add" && kind !== "move") continue;
+
+    // Where the other items will be once everything so far is placed.
+    const placed = placeChanges(plan, mergeChanges(soFar, changes, plan.commitments.map((c) => c.id)), now, activeId).plan;
+    const mine = placed.commitments.find((c) => c.id === id);
+    const name = kind === "add" ? title : mine ? nameOf(mine) : added(soFar).find((c) => c.id === id)?.title ?? "that";
+    const edge = (v: unknown, side: "startTime" | "endTime") => {
+      const other = placed.commitments.find((c) => c.id === ids.get(text(v)) && c.id !== id);
+      return other ? parseTimeToMinutes(other[side]) : null;
+    };
+    const time = clockTime(o.time);
+    const after = edge(o.after, "endTime");
+    const before = edge(o.before, "startTime");
+    const part = PARTS.includes(text(o.part)) ? (text(o.part) as DayPart) : undefined;
+    const shift = whole(o.shift);
+
+    let start: number | undefined;
+    if (time !== null) {
+      if (!theirs(time)) {
+        unsure.push(name);
+        continue;
+      }
+      start = time;
+    } else if (after !== null) start = after;
+    else if (before !== null) {
+      const own = mine ? parseTimeToMinutes(mine.endTime) - parseTimeToMinutes(mine.startTime) : usualMinutes(title);
+      start = before - (length ?? own);
+    }
+
+    if (kind === "add") {
+      changes.push({ type: "add", title, ...(start !== undefined ? { start } : part ? { part } : {}), ...(length ? { minutes: length } : {}) });
+      continue;
+    }
+    if (start !== undefined) changes.push({ type: "move", id: id!, start });
+    else if (part) changes.push({ type: "move", id: id!, part });
+    else if (shift && Math.abs(shift) <= LONGEST) changes.push({ type: "move", id: id!, shift });
+    else unsure.push(name);
+    if (length && changes[changes.length - 1]?.type === "move") changes.push({ type: "resize", id: id!, minutes: length });
+  }
+  return { changes, ask: unsure.length > 0 ? `what time did you want for ${unsure.join(" and ")}?` : "" };
+}
+
+/** Whether they said this time without am or pm, so it could be either. */
+function saidBare(words: string, time: number): boolean {
+  const hour = Math.floor(time / 60) % 12 || 12;
+  const minute = time % 60;
+  const names = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+  const face = `(?:${hour}|${names[hour]})${minute ? `[:.]${String(minute).padStart(2, "0")}` : "(?:[:.]00)?"}`;
+  return new RegExp(`(?<![\\d:.])${face}(?![:.]?\\d)(?!\\s*[ap]\\.?m\\b)(?!\\s*(?:hours?|hrs?|h|minutes?|mins?|m)\\b)`, "i").test(words);
+}
+
+/** Clock times as people write them: "8pm", "8:30", "at 8", "by 5". Not "30 minutes" or "5 problems". */
+const SAYS_TIME = /\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|\b\d{1,2}:\d{2}\b|\b(?:at|by|until|till|from|to|before|after|around)\s+\d{1,2}\b(?![:.]?\d|\s*(?:hours?|hrs?|h|minutes?|mins?|m|%|percent|[a-z]+s)\b)/gi;
+/** Only the card, after a tap, may say the day changed. */
+const SAYS_DONE = /\bi(?:'ve| have)?(?: just| already| also)? (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|pushed|rescheduled|put|cleared|swapped)\b|\b(?:has|have) been (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|rescheduled|cleared)\b|\b(?:it's|it is|that's|all) (?:done|set|updated|sorted)\b|\b(?:is|are) now\b|\byour (?:day|plan|schedule) (?:is|has been) (?:updated|changed|set)\b/i;
+
+/** Drops sentences that give a time the user didn't, or say something is already changed. */
+export function keepKnownTimes(reply: string, planned: PlannedDay, changes: DayChange[], theirWords: string): string {
+  const { plan, now, activeId, soFar } = planned;
+  const placed = placeChanges(plan, mergeChanges(soFar, changes, plan.commitments.map((c) => c.id)), now, activeId);
+  const changing = new Set(placed.rows.map((r) => r.id));
+  const known = [
+    now,
+    ...timesIn(theirWords, now),
+    ...plan.commitments.filter((c) => !changing.has(c.id)).flatMap((c) => [parseTimeToMinutes(c.startTime), parseTimeToMinutes(c.endTime)]),
+  ];
+  return reply
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => {
+      const plain = sentence.replace(/’/g, "'");
+      if (SAYS_DONE.test(plain)) return false;
+      return (plain.match(SAYS_TIME) ?? []).every((said) => timesIn(said, now).every((t) => known.some((k) => sameFace(k, t))));
+    })
+    .join(" ")
+    .trim();
+}

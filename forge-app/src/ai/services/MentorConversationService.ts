@@ -4,6 +4,8 @@ import { buildMentorConversationPrompt, type MentorConversationContext } from ".
 import { jsonWithRetry } from "../RetryEngine";
 import { classifyError, type GracefulFailure } from "../GracefulFailure";
 import { Logger } from "../debug/Logger";
+import type { DayChange } from "../../day/PlaceChanges";
+import { keepKnownTimes, plannedSources, readChanges } from "../../mentor/MentorChanges";
 import { considerMemory, describeMemory, meansTheLastThing, resolveForget, soundsLikeDanger, soundsUnwell, stem, type MemoryOffer, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorTurn = {
@@ -14,6 +16,8 @@ export type MentorTurn = {
   reply: string;
   /** Today in plain words, for the user to confirm before the planner gets it. */
   day: string;
+  /** What to change on a day that is already planned, checked against their words. */
+  changes: DayChange[];
   /** Something they said that is worth keeping, already checked against their words. */
   remember: MemoryOffer | null;
   /** What they asked to forget. Only their yes deletes it. */
@@ -114,8 +118,14 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
   const theirs = [input.text, heard, ...said].join("\n");
   const inDanger = soundsLikeDanger(theirs);
   const unwell = soundsUnwell(theirs);
-  const reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), [...(unwell ? [] : input.evidence), ...told, ...said, input.text, heard, seen, day]);
-  if (!text(o.reply) && !day && !heard) return null;
+  const { planned } = input;
+  const { changes, ask } = planned ? readChanges(o.changes, planned, [input.text, heard, seen, ...said].join("\n")) : { changes: [], ask: "" };
+  const sources = [...(unwell ? [] : input.evidence), ...told, ...said, input.text, heard, seen, day];
+  let reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), planned ? [...sources, ...plannedSources(planned)] : sources);
+  if (planned && !inDanger) reply = keepKnownTimes(reply, planned, changes, sources.join("\n"));
+  if (!text(o.reply) && !day && !heard && changes.length === 0) return null;
+  if (changes.length > 0 && !reply) reply = "have a look at this.";
+  if (ask) reply = [reply, ask].filter(Boolean).join(" ");
   const forget = resolveForget(o.forget, input.memories);
   const remember = forget
     ? null
@@ -129,7 +139,7 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
         today: input.today,
         newId: `told_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       });
-  return { heard, seen, day, remember, forget, reply: reply || (day ? "here's what i have for today." : remember || forget || meansTheLastThing(input.text) ? "okay." : "i hear you. tell me more.") };
+  return { heard, seen, day, changes, remember, forget, reply: reply || (day ? "here's what i have for today." : remember || forget || meansTheLastThing(input.text) ? "okay." : "i hear you. tell me more.") };
 }
 
 export function createMentorConversationService(client: AIClient) {

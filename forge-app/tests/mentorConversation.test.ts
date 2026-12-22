@@ -181,7 +181,7 @@ describe("a turn with the mentor", () => {
     vi.stubGlobal("fetch", fetchMock);
     const service = createMentorConversationService(new AIClient(new GeminiProvider({ apiKey: "k" })));
     const result = await service.respond(turnInput({ media: [AUDIO], daySoFar: "college 9am to 5pm", evidence: ["gym: kept 2 of 7"] }));
-    expect(result).toEqual({ ok: true, turn: { heard: "gym at six", seen: "", reply: "evening again?", day: "gym at 6pm", remember: null, forget: null } });
+    expect(result).toEqual({ ok: true, turn: { heard: "gym at six", seen: "", reply: "evening again?", day: "gym at 6pm", remember: null, changes: [], forget: null } });
     const sent = fetchMock.mock.calls[0][1].body as string;
     expect(sent).toContain("gym: kept 2 of 7");
     expect(sent).toContain("college 9am to 5pm");
