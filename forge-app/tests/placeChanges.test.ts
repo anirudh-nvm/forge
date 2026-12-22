@@ -1,21 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { unkeptPromises } from "../src/day/CarryOver";
 import { cardLines, mergeChanges, placeChanges, type DayChange } from "../src/day/PlaceChanges";
-import type { Commitment } from "../src/types/commitment";
-import type { TimelineItem } from "../src/types/timeline";
 import type { TodayPlan } from "../src/types/todayPlan";
 import { formatTime, parseTimeToMinutes } from "../src/utils/timeUtils";
+import { day, type Row } from "./helpers/day";
 
-type Row = [title: string, start: string, end: string, over?: Partial<Commitment>];
-export function day(...rows: Row[]): TodayPlan {
-  const commitments: Commitment[] = rows.map(([title, startTime, endTime, over]) => ({
-    id: title.toLowerCase().replace(/\s+/g, "-"), title, startTime, endTime, completed: false, locked: false, priority: "medium", ...over,
-  }));
-  const timeline: TimelineItem[] = commitments.map((c) => ({
-    id: c.id, kind: "commitment", title: c.title, startTime: c.startTime, endTime: c.endTime, locked: c.locked, completed: c.completed,
-  }));
-  return { greeting: "", summary: [], commitments, timeline, unscheduled: [], warnings: [], recommendation: "", status: "active" };
-}
 const NOW = 15 * 60 + 10;
 const EVENING = () => day(["Gym", "6:00 PM", "7:00 PM"], ["DSA", "7:00 PM", "9:00 PM"], ["Call mom", "9:00 PM", "9:30 PM"]);
 const time = (p: TodayPlan, id: string) => {
