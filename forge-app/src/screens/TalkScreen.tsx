@@ -14,7 +14,7 @@ import { useForge } from "../context/ForgeContext";
 import { activeSessionId } from "../day/ApplyChanges";
 import { dayAhead } from "../day/DayAhead";
 import { placeChanges } from "../day/PlaceChanges";
-import { useMentorChat } from "../hooks/useMentorChat";
+import { said, useMentorChat } from "../hooks/useMentorChat";
 import type { Attachment } from "../media/Attachments";
 import { answerOffline, type PlannedDay } from "../mentor/MentorChanges";
 import { soundsLikeDanger } from "../mentor/ToldMemory";
@@ -73,7 +73,7 @@ export default function TalkScreen() {
     const planned: PlannedDay = { plan: todayPlan, now: dayMinutesNow(at), activeId: activeSessionId(currentSession, at), soFar: changes };
     const outcome = await chat.send(attachments, { daySoFar: "", personality, now: at, planned });
     if (outcome === "unavailable") {
-      const offline = answerOffline(typed, planned);
+      const offline = answerOffline(typed, planned, said(chat.messages));
       setChanges(offline.changes);
       say({ role: "forge", text: offline.reply });
     }

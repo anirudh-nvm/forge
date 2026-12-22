@@ -160,7 +160,7 @@ describe("asking through the server", () => {
 describe("what forge says when it can't answer", () => {
   const OFF = "your invite code has stopped working, so i'm keeping it simple for now.";
   const LIMIT = "we've talked a lot today. i'll keep it simple until tomorrow.";
-  const words = { said: false, typed: "add gym at 6", attached: false };
+  const words = { said: false, typed: "add gym at 6", earlier: [], attached: false };
   it("says why once, and still uses the words", () => {
     expect(afterNoAnswer("code_off", words)).toEqual({ giveBack: false, say: OFF });
     expect(afterNoAnswer("daily_limit", words)).toEqual({ giveBack: false, say: LIMIT });
@@ -175,7 +175,7 @@ describe("what forge says when it can't answer", () => {
   });
   it("never talks about codes or limits to someone in danger", () => {
     for (const kind of ["code_off", "daily_limit", "server"] as const)
-      for (const attached of [true, false]) expect(afterNoAnswer(kind, { said: false, typed: "i want to die", attached })).toEqual({ giveBack: false, say: null });
+      for (const attached of [true, false]) expect(afterNoAnswer(kind, { said: false, typed: "i want to die", earlier: [], attached })).toEqual({ giveBack: false, say: null });
   });
 });
 

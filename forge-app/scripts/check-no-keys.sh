@@ -16,7 +16,7 @@ if ! grep -rqa "what forge knows" "$OUT/_expo"; then
   echo "couldn't read the built app, so this proves nothing"
   exit 2
 fi
-if grep -rqaE "canary-key-123|AIza[0-9A-Za-z_-]{30,}|sk-[A-Za-z0-9_-]{30,}" "$OUT/_expo"; then
+if grep -rqaE "canary-key-123|AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_-]{30,}|sk-[A-Za-z0-9_-]{30,}" "$OUT/_expo"; then
   echo "FOUND a key inside the app"
   exit 1
 fi

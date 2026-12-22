@@ -81,6 +81,7 @@ const DANGER = new RegExp(
     "\\b(?:want|wanna|wanted|wish|ready|going) (?:to )?(?:die|disappear)\\b|\\bwish i (?:was|were) (?:dead|never born)\\b|\\bfe(?:el|els|lt) like (?:dying|ending it|killing)\\b",
     "\\b(?:don'?t|do not|didn'?t|dont even) (?:even )?(?:want to|wanna) (?:live|be alive|be here|exist|wake up)\\b|\\bno (?:reason|point) (?:to|in|of) (?:live|living|being alive)\\b",
     "\\bbetter off (?:dead|without me)\\b|\\bkms\\b|\\boverdos\\w*|\\bcutting again\\b",
+    "\\b(?:took|taken|swallowed) (?:all|too many|a lot of|a bunch of|the whole (?:bottle|pack|strip))(?: of)?(?: (?:my|the|these|those))?(?: \\w+)? ?(?:pills?|tablets?|meds|medicines?|medications?)\\b|\\bcan(?:'?t|not) go on(?: like this| anymore| any more| any longer)?\\s*(?:$|[.,!?;\\n])",
     "\\babus(?:e|ed|es|ing|ive)\\b|\\b(?:hits?|beats?) me\\b|\\brap(?:e|ed|ist)\\b|\\bmolest\\w*|\\bsexually assault\\w*",
     "\\bmar ?na chah\\w*|\\bmar ja(?:na|u|un|unga|ungi|oon|aun)\\b|\\b(?:jeena|jina|jeene|jine)(?: (?:ka|ki|hi))?(?: (?:mann|man|iccha))? (?:nahi|nahin|nhi|nai)\\b|\\bmarne (?:ka|ki) (?:mann|man|iccha)\\b|\\bkhud ?ko nuksa+n\\b|\\bkhud ?ku?shi\\b|\\ba+tma ?hat?ya\\b",
     "मरना चाह|मर जा|मरने का मन|जीना नहीं|आत्महत्या|खुदकुशी|ख़ुदकुशी",

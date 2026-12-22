@@ -31,6 +31,9 @@ type SendContext = {
   planned?: PlannedDay;
 };
 
+/** What they have said themselves, typed or out loud. */
+export const said = (messages: ChatMessage[]) => messages.filter((m) => m.role === "user").map((m) => m.text);
+
 /**
  * Talking with the mentor: the messages, the message being written, sending,
  * and what Forge remembers from it. Any screen can hold a conversation with it.
@@ -136,7 +139,7 @@ export function useMentorChat(opening?: string) {
 
       if (!result.ok) {
         const { kind } = result.failure;
-        const next = afterNoAnswer(kind, { said: explained.current, typed, attached: attachments.length > 0 });
+        const next = afterNoAnswer(kind, { said: explained.current, typed, earlier: said(history), attached: attachments.length > 0 });
         if (next.say && (kind === "code_off" || kind === "daily_limit")) explained.current = true;
         if (next.giveBack) return giveBack(next.say ?? "");
         if (next.say) say({ role: "forge", text: next.say });

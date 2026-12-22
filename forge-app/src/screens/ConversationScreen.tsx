@@ -18,13 +18,13 @@ import FadeInView from "../components/ui/FadeInView";
 import Composer from "../components/conversation/Composer";
 import ChatThread from "../components/conversation/ChatThread";
 import { useConversation } from "../ai/ConversationProvider";
-import { useMentorChat } from "../hooks/useMentorChat";
+import { said, useMentorChat } from "../hooks/useMentorChat";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import type { Attachment } from "../media/Attachments";
 import ChatMemorySurface, { type MemoryInsight } from "../components/intelligence/ChatMemorySurface";
 import ChatPredictionSurface from "../components/intelligence/ChatPredictionSurface";
 import HigherSelfSurface from "../components/intelligence/HigherSelfSurface";
-import { OFFLINE_CARE } from "../mentor/MentorChanges";
+import { careFirst } from "../mentor/NoAnswer";
 import { soundsLikeDanger } from "../mentor/ToldMemory";
 import { useForge } from "../context/ForgeContext";
 import { getPersonalizedGreeting } from "../utils/greeting";
@@ -384,31 +384,36 @@ export default function ConversationScreen() {
   const handleSend = async (attachments: Attachment[]) => {
     if (isUpdating) return;
     const typed = input.trim();
+    const earlier = said(messages);
+    const worried = [typed, ...earlier].some(soundsLikeDanger);
     if (phase === "direction_ask") {
-      if (typed) await handleDirection(typed);
-      return;
+      if (!typed) return;
+      if (!worried) return handleDirection(typed);
+      // Not who they want to become. The question can wait for another day.
+      setPhase("planning_ask");
     }
     if (!typed && attachments.length === 0) return;
 
-    const inDanger = soundsLikeDanger(typed);
-    if (isClarifying && attachments.length === 0 && !inDanger) {
+    if (isClarifying && attachments.length === 0 && !worried) {
       chat.setInput("");
       say({ role: "user", text: typed });
       await planDay(`${pendingContext}\n${typed}`);
       return;
     }
 
+    const daySoFar = day || (isClarifying ? pendingContext : "");
     const outcome = await chat.send(attachments, {
-      daySoFar: day || (isClarifying ? pendingContext : ""),
+      daySoFar,
       energy,
       personality,
       now: startAt ?? new Date(),
     });
     if (outcome !== "unavailable") return;
     // Nobody in danger is handed a schedule.
-    if (inDanger) say({ role: "forge", text: OFFLINE_CARE });
+    const care = careFirst(typed, earlier);
+    if (care) say({ role: "forge", text: care });
     // Words alone don't need the mentor: the planner on the phone reads them.
-    else await planDay([day, typed].filter(Boolean).join("\n"));
+    else await planDay([daySoFar, typed].filter(Boolean).join("\n"));
   };
 
   // Once they're talking, the conversation gets the room.
