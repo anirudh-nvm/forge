@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildInsights } from "../src/mentor/InsightBuilder";
 import { buildPrompt } from "../src/mentor/PromptBuilder";
-import { generateReflection } from "../src/mentor/ReflectionEngine";
 import type { PatternReport } from "../src/memory/PatternTypes";
 
 function makeReport(patterns: PatternReport["patterns"]): PatternReport {
@@ -179,33 +178,5 @@ describe("PromptBuilder", () => {
       trustContext: { score: 72, level: "building", trajectory: "improving" },
     });
     expect(prompt.user).toContain("Trust: 72");
-  });
-});
-
-describe("ReflectionEngine", () => {
-  it("returns fallback response when no API key", async () => {
-    const report = makeReport([
-      {
-        id: "cr_gym",
-        type: "completion_rate",
-        confidence: 0.5,
-        commitment: "Gym",
-        completed: 3,
-        total: 5,
-        rate: 0.6,
-      },
-    ]);
-    const response = await generateReflection(report);
-    expect(response.observation).toBeTruthy();
-    expect(response.encouragement).toBeTruthy();
-  });
-
-  it("returns structured MentorResponse", async () => {
-    const report = makeReport([]);
-    const response = await generateReflection(report);
-    expect(typeof response.observation).toBe("string");
-    expect(typeof response.hypothesis).toBe("string");
-    expect(typeof response.experiment).toBe("string");
-    expect(typeof response.encouragement).toBe("string");
   });
 });

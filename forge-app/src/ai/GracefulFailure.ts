@@ -1,5 +1,5 @@
 import type { ProviderName } from "./types/AIResponse";
-import { AIProviderError, AIJSONParseError, AIProviderNotConfiguredError } from "./types/AIResponse";
+import { AIProviderError, AIJSONParseError, AIProviderNotConfiguredError, DailyLimitError, InviteCodeError } from "./types/AIResponse";
 import { Logger } from "./debug/Logger";
 
 export type FailureKind =
@@ -8,6 +8,8 @@ export type FailureKind =
   | "server"
   | "parse"
   | "unconfigured"
+  | "code_off"
+  | "daily_limit"
   | "timeout"
   | "unknown";
 
@@ -24,6 +26,8 @@ const MESSAGES: Record<FailureKind, string> = {
   server: "Something unexpected happened. Let's try again in a moment.",
   parse: "I couldn't quite make that out. Let me use what I know.",
   unconfigured: "I'm thinking in offline mode today. Using the reliable planner.",
+  code_off: "Your invite code has stopped working. I'll keep using the reliable planner.",
+  daily_limit: "I've reached today's AI limit. I'll keep using the reliable planner.",
   timeout: "I'm having trouble thinking right now. I'll fall back to the reliable planner for today.",
   unknown: "Something unexpected happened. Let's try again in a moment.",
 };
@@ -36,6 +40,11 @@ export function classifyError(error: unknown): GracefulFailure {
       fallback: "deterministic",
       retryable: false,
     };
+  }
+
+  if (error instanceof InviteCodeError || error instanceof DailyLimitError) {
+    const kind = error instanceof InviteCodeError ? "code_off" : "daily_limit";
+    return { kind, userMessage: MESSAGES[kind], fallback: "deterministic", retryable: false };
   }
 
   if (error instanceof AIJSONParseError) {

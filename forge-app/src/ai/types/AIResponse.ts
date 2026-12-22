@@ -1,3 +1,5 @@
+import type { InviteCode } from "../InviteCode";
+
 export type AIMessageRole = "system" | "user" | "assistant";
 
 export interface AIMessage {
@@ -44,11 +46,8 @@ export interface JSONResult<T> {
 export type ProviderName = "gemini" | "openai" | "claude" | "deterministic";
 
 export interface ProviderConfig {
-  apiKey?: string;
-  model?: string;
-  /** Quicker model: first choice for `fast` calls, backup for the rest. */
-  fastModel?: string;
-  baseUrl?: string;
+  serverUrl?: string;
+  invite?: Pick<InviteCode, "current" | "status" | "turnedOff" | "recheck">;
 }
 
 export interface ProviderStatus {
@@ -69,8 +68,24 @@ export class AIProviderError extends Error {
 
 export class AIProviderNotConfiguredError extends AIProviderError {
   constructor(provider: ProviderName) {
-    super(`${provider} provider is not configured — no api key provided.`, provider);
+    super(`${provider} provider is not configured: no invite code.`, provider);
     this.name = "AIProviderNotConfiguredError";
+  }
+}
+
+/** The invite code was switched off. */
+export class InviteCodeError extends AIProviderError {
+  constructor(provider: ProviderName) {
+    super("the invite code was refused.", provider);
+    this.name = "InviteCodeError";
+  }
+}
+
+/** This code has used up its requests for today. */
+export class DailyLimitError extends AIProviderError {
+  constructor(provider: ProviderName) {
+    super("today's requests are used up.", provider);
+    this.name = "DailyLimitError";
   }
 }
 

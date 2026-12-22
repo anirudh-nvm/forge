@@ -147,7 +147,7 @@ export default function KnownScreen() {
           ))}
 
           <Text style={styles.footer}>
-            these stay on this phone. when you talk to forge, they go to google's gemini so it can use them.
+            these stay on this phone. when you talk to forge, they go to google's gemini so it can use them. they pass through forge's server, which keeps nothing.
           </Text>
           {remaining > 0 && <LinkButton label="forget everything" onPress={forgetEverything} />}
         </ScrollView>

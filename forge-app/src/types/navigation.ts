@@ -10,6 +10,7 @@ export type RootStackParamList = {
   WeeklyLetter: undefined;
   Known: undefined;
   OnboardingWelcome: undefined;
+  OnboardingCode: { from: "welcome" | "today" };
   OnboardingName: undefined;
   OnboardingLifeSeason: undefined;
   OnboardingDirection: undefined;

@@ -10,6 +10,7 @@ import { ConversationProvider } from "./src/ai/ConversationProvider";
 import { StorageEngine } from "./src/storage/StorageEngine";
 import { checkLifecycleState } from "./src/engine/LifecycleEngine";
 import { getAIConfig } from "@/ai/config/env";
+import { inviteCode } from "./src/ai/InviteCode";
 import DeveloperAIPanel from "./src/components/dev/DeveloperAIPanel";
 import { AIDevPanelProvider } from "./src/context/AIDevPanelContext";
 import SplashScreen from "./src/screens/SplashScreen";
@@ -24,6 +25,7 @@ import WeeklyLetterScreen from "./src/screens/WeeklyLetterScreen";
 import KnownScreen from "./src/screens/KnownScreen";
 
 import OnboardingWelcome from "./src/screens/onboarding/OnboardingWelcome";
+import OnboardingCode from "./src/screens/onboarding/OnboardingCode";
 import OnboardingName from "./src/screens/onboarding/OnboardingName";
 import OnboardingLifeSeason from "./src/screens/onboarding/OnboardingLifeSeason";
 import OnboardingDirection from "./src/screens/onboarding/OnboardingDirection";
@@ -66,7 +68,8 @@ export default function App() {
   const handleSplashDone = useCallback(() => setSplashDone(true), []);
 
   useEffect(() => {
-    decideInitialRoute().then(setRouteDecision);
+    // The code is read first, so no screen opens thinking there is none.
+    Promise.all([decideInitialRoute(), inviteCode.load()]).then(([route]) => setRouteDecision(route));
   }, []);
 
   if (!splashDone) return <SplashScreen onDone={handleSplashDone} />;
@@ -94,6 +97,7 @@ export default function App() {
             }}
           >
             <Stack.Screen name="OnboardingWelcome" component={OnboardingWelcome} />
+            <Stack.Screen name="OnboardingCode" component={OnboardingCode} />
             <Stack.Screen name="OnboardingName" component={OnboardingName} />
             <Stack.Screen name="OnboardingLifeSeason" component={OnboardingLifeSeason} />
             <Stack.Screen name="OnboardingDirection" component={OnboardingDirection} />

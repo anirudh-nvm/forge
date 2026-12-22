@@ -1,6 +1,5 @@
 import type { AIProvider } from "./providers/AIProvider";
 import { GeminiProvider } from "./providers/GeminiProvider";
-import { OpenAIProvider } from "./providers/OpenAIProvider";
 import { AIRequestCache } from "./AIRequestCache";
 import { AIRequestLimiter } from "./AIRequestLimiter";
 import { Logger } from "./debug/Logger";
@@ -223,17 +222,4 @@ export class AIClient {
 
 export function createDefaultAIClient(): AIClient {
   return new AIClient(new GeminiProvider());
-}
-
-export function createAIClient(
-  options: { provider?: "gemini" | "openai"; geminiApiKey?: string; openaiApiKey?: string; fallback?: AIProvider; production?: ProductionOptions }
-): AIClient {
-  const provider: AIProvider =
-    options.provider === "openai"
-      ? new OpenAIProvider({ apiKey: options.openaiApiKey })
-      : new GeminiProvider({ apiKey: options.geminiApiKey });
-
-  const client = new AIClient(provider, options.production);
-  if (options.fallback) client.setFallback(options.fallback);
-  return client;
 }

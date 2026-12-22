@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { AIClient } from "../src/ai/AIClient";
 import { JSON_MODE_INSTRUCTION, withJSONInstruction, asJSONMessages, toJSONChatParams } from "../src/ai/JSONMode";
 import { jsonWithRetry, type JSONCapable } from "../src/ai/RetryEngine";
-import { getAIConfig, isAIConfigured } from "../src/ai/config/env";
+import { getAIConfig } from "../src/ai/config/env";
 import { createForgeAI } from "../src/ai/services";
 import { createIntentService } from "../src/ai/services/IntentService";
 import { AIJSONParseError } from "../src/ai/types/AIResponse";
@@ -141,33 +141,19 @@ describe("RetryEngine", () => {
 });
 
 describe("env config", () => {
-  it("defaults to gemini with no keys", () => {
-    delete process.env.EXPO_PUBLIC_AI_PROVIDER;
-    delete process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-    const config = getAIConfig();
-    expect(config.provider).toBe("gemini");
-    expect(config.geminiApiKey).toBeUndefined();
-    expect(isAIConfigured()).toBe(false);
-  });
-
-  it("reads the provider and keys from env", () => {
-    process.env.EXPO_PUBLIC_AI_PROVIDER = "openai";
-    process.env.EXPO_PUBLIC_OPENAI_API_KEY = "sk-test";
-    const config = getAIConfig();
-    expect(config.provider).toBe("openai");
-    expect(config.openaiApiKey).toBe("sk-test");
-    expect(isAIConfigured()).toBe(true);
-    delete process.env.EXPO_PUBLIC_AI_PROVIDER;
-    delete process.env.EXPO_PUBLIC_OPENAI_API_KEY;
+  it("knows where the server is, and nothing secret", () => {
+    delete process.env.EXPO_PUBLIC_FORGE_SERVER_URL;
+    expect(getAIConfig()).toEqual({ serverUrl: undefined, devPanel: false });
+    process.env.EXPO_PUBLIC_FORGE_SERVER_URL = "https://forge.test/";
+    expect(getAIConfig().serverUrl).toBe("https://forge.test");
+    delete process.env.EXPO_PUBLIC_FORGE_SERVER_URL;
   });
 });
 
 describe("createForgeAI", () => {
-  it("builds the full service stack and reports unconfigured without keys", () => {
-    delete process.env.EXPO_PUBLIC_GEMINI_API_KEY;
+  it("builds the full service stack and reports unconfigured without a code", () => {
     const ai = createForgeAI();
     expect(ai.client.isConfigured()).toBe(false);
-    expect(ai.configured).toBe(false);
     expect(typeof ai.intent.understand).toBe("function");
     expect(typeof ai.reflection.reflect).toBe("function");
     expect(typeof ai.mentor.advise).toBe("function");
@@ -176,7 +162,6 @@ describe("createForgeAI", () => {
 
 describe("IntentService", () => {
   it("falls back to deterministic when AI is unconfigured", async () => {
-    delete process.env.EXPO_PUBLIC_GEMINI_API_KEY;
     const client = new AIClient();
     const service = createIntentService(client);
 

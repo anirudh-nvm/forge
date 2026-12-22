@@ -54,6 +54,7 @@
     "lint": "expo lint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "check:keys": "sh scripts/check-no-keys.sh",
     "eval": "tsx evaluation/run.ts",
     "eval:report": "tsx evaluation/run.ts --json",
     "eval:ci": "tsx evaluation/run.ts --min=98"

@@ -209,14 +209,15 @@ export function withQuestion(reply: string, question: string | null): string {
   return [...reply.split(/(?<=[.!?])\s+/).filter((s) => s && !s.endsWith("?")), question].join(" ");
 }
 
+/** For someone in danger when the mentor can't be reached. */
+export const OFFLINE_CARE =
+  "i'm really glad you said that. i can't answer properly right now, and you shouldn't be alone with this. please call someone you trust or your local emergency number now.";
+
 /** When the mentor can't be reached: simple changes still work, and nobody in danger is handed a schedule. */
 export function answerOffline(text: string, planned: PlannedDay): { changes: DayChange[]; reply: string } {
   const { plan, now, activeId, soFar } = planned;
   if (soundsLikeDanger(text)) {
-    return {
-      changes: soFar,
-      reply: "i'm really glad you said that. i can't answer properly right now, and you shouldn't be alone with this. please call someone you trust or your local emergency number now.",
-    };
+    return { changes: soFar, reply: OFFLINE_CARE };
   }
   const shown = placeChanges(plan, soFar, now, activeId);
   const { changes: next, ask } = readLine(text, shown.plan, now);

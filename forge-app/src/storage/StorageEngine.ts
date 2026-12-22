@@ -87,7 +87,18 @@ const KEYS = {
   GITHUB_TOKEN: "forge:github_token",
 } as const;
 
+/** Outside KEYS, so "reset forge" keeps it. */
+const INVITE_CODE = "forge:invite_code";
+
 export class StorageEngine {
+  static async saveInviteCode(code: string): Promise<void> {
+    await AsyncStorage.setItem(INVITE_CODE, code);
+  }
+
+  static async loadInviteCode(): Promise<string | null> {
+    return AsyncStorage.getItem(INVITE_CODE);
+  }
+
   static async saveTodayPlan(plan: TodayPlan): Promise<void> {
     await AsyncStorage.setItem(KEYS.TODAY_PLAN, JSON.stringify(plan));
   }

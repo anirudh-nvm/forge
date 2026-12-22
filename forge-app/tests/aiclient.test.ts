@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { AIClient, createAIClient, createDefaultAIClient } from "../src/ai/AIClient";
+import { AIClient, createDefaultAIClient } from "../src/ai/AIClient";
 import type { AIProvider } from "../src/ai/providers/AIProvider";
 import { extractJSON, GeminiProvider } from "../src/ai/providers/GeminiProvider";
-import { OpenAIProvider } from "../src/ai/providers/OpenAIProvider";
 import {
   AIProviderNotConfiguredError,
   AIJSONParseError,
@@ -47,7 +46,7 @@ function makePlan(): TodayPlan {
 
 describe("AIProvider interface", () => {
   it("all providers implement the same shape", () => {
-    const providers: AIProvider[] = [new GeminiProvider(), new OpenAIProvider()];
+    const providers: AIProvider[] = [new GeminiProvider()];
     for (const provider of providers) {
       expect(typeof provider.chat).toBe("function");
       expect(typeof provider.json).toBe("function");
@@ -57,15 +56,14 @@ describe("AIProvider interface", () => {
     }
   });
 
-  it("reports not configured without an api key", () => {
+  it("reports not configured without an invite code", () => {
     const provider = new GeminiProvider();
     expect(provider.isConfigured()).toBe(false);
     expect(provider.status().configured).toBe(false);
-    expect(provider.status().model).toBe("gemini-flash-latest");
   });
 
-  it("is configured when an api key is present", () => {
-    const provider = new GeminiProvider({ apiKey: "test-key" });
+  it("is configured when there is an invite code", () => {
+    const provider = new GeminiProvider({ serverUrl: "https://forge.test", invite: { current: () => "forge-7kqm-2xvd", status: () => "on", turnedOff: () => {}, recheck: async () => {} } });
     expect(provider.isConfigured()).toBe(true);
     expect(provider.status().configured).toBe(true);
   });
@@ -152,15 +150,6 @@ describe("AIClient", () => {
     await expect(client.chat({ messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(
       "network down"
     );
-  });
-
-  it("createAIClient picks the provider by name", () => {
-    const gemini = createAIClient({ provider: "gemini", geminiApiKey: "k" });
-    expect(gemini.name).toBe("gemini");
-    expect(gemini.isConfigured()).toBe(true);
-
-    const openai = createAIClient({ provider: "openai", openaiApiKey: "k" });
-    expect(openai.name).toBe("openai");
   });
 });
 

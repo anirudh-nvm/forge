@@ -16,7 +16,8 @@ import { loadMentorEvidence } from "../mentor/MentorEvidence";
 import { answerNotice, closeOpenQuestion, noticeFor, type MemoryNotice, type NoticeAction } from "../mentor/MemoryNotice";
 import { agree, withQuestion, type PlannedDay } from "../mentor/MentorChanges";
 import type { DayChange } from "../day/PlaceChanges";
-import { soundsLikeDanger, type ToldMemory } from "../mentor/ToldMemory";
+import { afterNoAnswer } from "../mentor/NoAnswer";
+import type { ToldMemory } from "../mentor/ToldMemory";
 import { loadTold, memoryEra } from "../mentor/ToldMemoryStore";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import type { EnergyLevel } from "../types/companion";
@@ -52,6 +53,8 @@ export function useMentorChat(opening?: string) {
   const nextId = useRef(0);
   const declined = useRef<string[]>([]);
   const answered = useRef(new Set<string>());
+  /** This chat has said why it is keeping things simple. */
+  const explained = useRef(false);
   const here = useRef(true);
   useEffect(() => {
     here.current = true;
@@ -132,9 +135,12 @@ export function useMentorChat(opening?: string) {
       }
 
       if (!result.ok) {
-        // Someone in danger gets an answer, not their photo back.
-        if (attachments.length === 0 || (context.planned && soundsLikeDanger(typed))) return "unavailable";
-        return giveBack("i couldn't take that in just now. it's still here, so try again in a moment, or type it.");
+        const { kind } = result.failure;
+        const next = afterNoAnswer(kind, { said: explained.current, typed, attached: attachments.length > 0 });
+        if (next.say && (kind === "code_off" || kind === "daily_limit")) explained.current = true;
+        if (next.giveBack) return giveBack(next.say ?? "");
+        if (next.say) say({ role: "forge", text: next.say });
+        return "unavailable";
       }
 
       const { heard, day: understood } = result.turn;

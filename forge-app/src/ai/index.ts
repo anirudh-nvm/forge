@@ -19,7 +19,7 @@ export * from "./AwarenessEngine";
 export * from "./types/AIResponse";
 export * from "./providers/AIProvider";
 export * from "./providers/GeminiProvider";
-export * from "./providers/OpenAIProvider";
+export * from "./InviteCode";
 export * from "./prompts/ReflectionPrompt";
 export * from "./prompts/MentorPrompt";
 export * from "./AIClient";

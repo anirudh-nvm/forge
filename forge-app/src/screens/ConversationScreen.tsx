@@ -24,6 +24,8 @@ import type { Attachment } from "../media/Attachments";
 import ChatMemorySurface, { type MemoryInsight } from "../components/intelligence/ChatMemorySurface";
 import ChatPredictionSurface from "../components/intelligence/ChatPredictionSurface";
 import HigherSelfSurface from "../components/intelligence/HigherSelfSurface";
+import { OFFLINE_CARE } from "../mentor/MentorChanges";
+import { soundsLikeDanger } from "../mentor/ToldMemory";
 import { useForge } from "../context/ForgeContext";
 import { getPersonalizedGreeting } from "../utils/greeting";
 import { resetForge } from "../engine/ResetEngine";
@@ -388,7 +390,8 @@ export default function ConversationScreen() {
     }
     if (!typed && attachments.length === 0) return;
 
-    if (isClarifying && attachments.length === 0) {
+    const inDanger = soundsLikeDanger(typed);
+    if (isClarifying && attachments.length === 0 && !inDanger) {
       chat.setInput("");
       say({ role: "user", text: typed });
       await planDay(`${pendingContext}\n${typed}`);
@@ -401,8 +404,11 @@ export default function ConversationScreen() {
       personality,
       now: startAt ?? new Date(),
     });
+    if (outcome !== "unavailable") return;
+    // Nobody in danger is handed a schedule.
+    if (inDanger) say({ role: "forge", text: OFFLINE_CARE });
     // Words alone don't need the mentor: the planner on the phone reads them.
-    if (outcome === "unavailable") await planDay([day, typed].filter(Boolean).join("\n"));
+    else await planDay([day, typed].filter(Boolean).join("\n"));
   };
 
   // Once they're talking, the conversation gets the room.

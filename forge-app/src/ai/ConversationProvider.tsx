@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useState,
+  useSyncExternalStore,
   useCallback,
   type ReactNode,
 } from "react";
@@ -9,6 +10,7 @@ import { Platform } from "react-native";
 import type { BrainInput, BrainOutput } from "../brain/types";
 import type { CalendarEvent } from "../types/calendar";
 import { generatePlan } from "../brain/Brain";
+import { inviteCode } from "./InviteCode";
 import { createForgeAI } from "./services/index";
 import type { MentorTurnInput, MentorTurnResult } from "./services/MentorConversationService";
 
@@ -80,8 +82,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   );
 
   const converse = useCallback((input: MentorTurnInput) => getAI().conversation.respond(input), []);
-  const { client, configured } = getAI();
-  const canAttach = configured && client.name === "gemini" && Platform.OS !== "web";
+  const codeStatus = useSyncExternalStore(inviteCode.subscribe, inviteCode.status);
+  const canAttach = codeStatus === "on" && Platform.OS !== "web";
 
   return (
     <ConversationContext.Provider value={{ understand, converse, canAttach, isThinking, error }}>

@@ -4,6 +4,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/types/navigation";
 
+import { inviteCode } from "../../ai/InviteCode";
 import { Colors } from "../../constants/colors";
 import { FontFamily, Typography } from "../../constants/typography";
 import FadeInView from "../../components/ui/FadeInView";
@@ -38,7 +39,9 @@ export default function OnboardingWelcome() {
       <FadeInView delay={1200} style={styles.footer}>
         <Pressable
           style={styles.button}
-          onPress={() => navigation.navigate("OnboardingName")}
+          onPress={() =>
+            inviteCode.status() === "on" ? navigation.navigate("OnboardingName") : navigation.navigate("OnboardingCode", { from: "welcome" })
+          }
         >
           <Text style={styles.buttonText}>let's begin</Text>
         </Pressable>

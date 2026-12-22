@@ -5,6 +5,7 @@ import type {
   ChatResult,
   JSONResult,
   ProviderConfig,
+  ProviderName,
   ProviderStatus,
   UsageMetadata,
 } from "../types/AIResponse";
@@ -12,11 +13,13 @@ import {
   AIProviderError,
   AIProviderNotConfiguredError,
   AIJSONParseError,
+  DailyLimitError,
+  InviteCodeError,
 } from "../types/AIResponse";
 import { Logger } from "../debug/Logger";
 
-const DEFAULT_MODEL = "gemini-flash-latest";
-const DEFAULT_FAST_MODEL = "gemini-flash-lite-latest";
+/** The server picks the Gemini model behind each. */
+type Speed = "fast" | "main";
 const TEXT_TIMEOUT_MS = 15000;
 const MEDIA_TIMEOUT_MS = 30000;
 /** Busy or broken on their side: worth asking the other model. */
@@ -31,35 +34,32 @@ export type AskOptions = {
 /**
  * GeminiProvider
  *
- * One function does all the work: ask() → Gemini API → text.
+ * One function does all the work: ask() → Forge's server → Gemini → text.
+ * The server holds the key; the app only has an invite code.
  * chat() and json() are thin wrappers over ask() so the provider
  * still satisfies the AIProvider interface. Nothing else touches
  * the wire.
  */
 export class GeminiProvider implements AIProvider {
   readonly name = "gemini" as const;
-  private readonly apiKey?: string;
-  private readonly model: string;
-  private readonly fastModel: string;
-  private readonly baseUrl: string;
+  private readonly serverUrl?: string;
+  private readonly invite?: ProviderConfig["invite"];
   lastUsage?: UsageMetadata;
   private lastModel?: string;
 
   constructor(config?: ProviderConfig) {
-    this.apiKey = config?.apiKey;
-    this.model = config?.model ?? DEFAULT_MODEL;
-    this.fastModel = config?.fastModel ?? DEFAULT_FAST_MODEL;
-    this.baseUrl = config?.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta";
+    this.serverUrl = config?.serverUrl;
+    this.invite = config?.invite;
   }
 
   isConfigured(): boolean {
-    return Boolean(this.apiKey);
+    return Boolean(this.serverUrl && this.invite?.current());
   }
 
   status(): ProviderStatus {
     return {
       name: this.name,
-      model: this.model,
+      model: this.lastModel ?? "chosen by the server",
       configured: this.isConfigured(),
     };
   }
@@ -69,8 +69,7 @@ export class GeminiProvider implements AIProvider {
 
     const body = JSON.stringify(buildGeminiBody(messages, options));
     const timeoutMs = messages.some((m) => m.media?.length) ? MEDIA_TIMEOUT_MS : TEXT_TIMEOUT_MS;
-    const order = options?.fast ? [this.fastModel, this.model] : [this.model, this.fastModel];
-    const models = [...new Set(order)];
+    const models: Speed[] = options?.fast ? ["fast", "main"] : ["main", "fast"];
     // Overload comes and goes in a moment: when someone is waiting, ask once more.
     if (options?.fast) models.push(models[0]);
 
@@ -90,20 +89,27 @@ export class GeminiProvider implements AIProvider {
     throw new AIProviderError("gemini has no model to ask", this.name);
   }
 
-  private async askModel(model: string, body: string, timeoutMs: number): Promise<string> {
+  private async askModel(model: Speed, body: string, timeoutMs: number): Promise<string> {
+    const code = this.ensureConfigured();
     const startedAt = Date.now();
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(`${this.baseUrl}/models/${model}:generateContent`, {
+      const response = await fetch(`${this.serverUrl}/v1/ask/${model}`, {
         method: "POST",
-        headers: this.headers(),
+        headers: { "Content-Type": "application/json", "x-forge-code": code },
         body,
         signal: controller.signal,
       });
 
       if (!response.ok) {
         const detail = await response.text();
+        const ours = ourError(detail);
+        if (ours === "bad_code") {
+          this.invite?.turnedOff(code);
+          throw new InviteCodeError(this.name);
+        }
+        if (ours === "daily_limit") throw new DailyLimitError(this.name);
         Logger.warn(`[gemini] HTTP ${response.status} after ${Date.now() - startedAt}ms (${model})`);
         const message = `gemini returned ${response.status}: ${detail}`;
         throw TRY_OTHER_MODEL.has(response.status)
@@ -114,7 +120,7 @@ export class GeminiProvider implements AIProvider {
       const json = await response.json();
       Logger.log(`[gemini] ok in ${Date.now() - startedAt}ms (${model})`);
       this.lastUsage = extractUsage(json);
-      this.lastModel = model;
+      this.lastModel = json?.modelVersion ?? model;
 
       return (
         json?.candidates?.[0]?.content?.parts
@@ -135,18 +141,13 @@ export class GeminiProvider implements AIProvider {
     }
   }
 
-  /** The key goes in a header, not the URL, so it can't end up in logs. */
-  private headers(): Record<string, string> {
-    return { "Content-Type": "application/json", "x-goog-api-key": this.apiKey ?? "" };
-  }
-
   async chat(params: ChatParams): Promise<ChatResult> {
     const text = await this.ask(params.messages, {
       temperature: params.temperature,
       maxTokens: params.maxTokens,
       fast: params.fast,
     });
-    return { content: text, model: this.lastModel ?? this.model, usage: this.lastUsage };
+    return { content: text, model: this.lastModel ?? "unknown", usage: this.lastUsage };
   }
 
   async json<T>(params: ChatParams): Promise<JSONResult<T>> {
@@ -157,39 +158,31 @@ export class GeminiProvider implements AIProvider {
     });
     return {
       data: extractJSON<T>(text, this.name),
-      model: this.lastModel ?? this.model,
+      model: this.lastModel ?? "unknown",
       usage: this.lastUsage,
     };
   }
 
-  private ensureConfigured(): void {
-    if (!this.isConfigured()) {
-      throw new AIProviderNotConfiguredError(this.name);
-    }
+  /** The code to send, or the reason there is none. */
+  private ensureConfigured(): string {
+    const code = this.serverUrl ? this.invite?.current() : null;
+    if (code) return code;
+    throw this.invite?.status() === "off" ? new InviteCodeError(this.name) : new AIProviderNotConfiguredError(this.name);
   }
 
+  /** Opens the connection, and notices a code that was switched off. */
   async warmup(): Promise<void> {
-    if (!this.isConfigured()) return;
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-      await fetch(
-        `${this.baseUrl}/models/${this.model}:generateContent`,
-        {
-          method: "POST",
-          headers: this.headers(),
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: "hi" }] }],
-            generationConfig: { maxOutputTokens: 1 },
-          }),
-          signal: controller.signal,
-        }
-      );
-      clearTimeout(timeoutId);
-      Logger.log("[gemini] connection warmed up");
-    } catch {
-      // warmup is best-effort — don't block the app
-    }
+    await this.invite?.recheck();
+  }
+}
+
+/** Our server's own reason, as opposed to Gemini's. */
+function ourError(body: string): string | null {
+  try {
+    const error = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof error === "string" ? error : null;
+  } catch {
+    return null;
   }
 }
 
@@ -237,7 +230,7 @@ function extractUsage(json: unknown): UsageMetadata | undefined {
   };
 }
 
-export function extractJSON<T>(content: string, provider: "gemini" | "openai" | "claude"): T {
+export function extractJSON<T>(content: string, provider: ProviderName): T {
   const cleaned = content
     .trim()
     .replace(/^```(?:json)?\s*/i, "")

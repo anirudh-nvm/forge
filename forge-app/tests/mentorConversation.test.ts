@@ -6,7 +6,6 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 
 import { AIClient } from "../src/ai/AIClient";
 import { buildGeminiBody, GeminiProvider } from "../src/ai/providers/GeminiProvider";
-import { OpenAIProvider } from "../src/ai/providers/OpenAIProvider";
 import {
   createMentorConversationService,
   keepSupportedClaims,
@@ -17,9 +16,11 @@ import { buildMentorConversationPrompt } from "../src/ai/prompts/MentorConversat
 import { buildMentorEvidence, type EvidenceInput } from "../src/mentor/MentorEvidence";
 import { generatePlan } from "../src/brain/Brain";
 import { memoryLines, type ToldMemory } from "../src/mentor/ToldMemory";
+import type { ProviderConfig } from "../src/ai/types/AIResponse";
 import type { Commitment } from "../src/types/commitment";
 import type { PastDay } from "../src/learning/TimingLearning";
 
+const SERVER: ProviderConfig = { serverUrl: "https://forge.test", invite: { current: () => "forge-7kqm-2xvd", status: () => "on", turnedOff: () => {}, recheck: async () => {} } };
 const AUDIO = { mimeType: "audio/mp4", data: "AAAA" };
 const PHOTO = { mimeType: "image/jpeg", data: "BBBB" };
 
@@ -65,23 +66,22 @@ describe("gemini requests", () => {
     expect(body.contents[0].parts).toEqual([{ inlineData: PHOTO }, { text: "look" }]);
   });
 
-  it("keeps the key out of the address and asks the quicker model first when someone is waiting", async () => {
+  it("keeps the code out of the address and asks the quicker model first when someone is waiting", async () => {
     const fetchMock = vi.fn(async (..._args: [string, RequestInit]) => answer("ok"));
     vi.stubGlobal("fetch", fetchMock);
-    await new GeminiProvider({ apiKey: "secret" }).chat({ messages: [{ role: "user", content: "hi" }], fast: true });
+    await new GeminiProvider(SERVER).chat({ messages: [{ role: "user", content: "hi" }], fast: true });
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain("gemini-flash-lite-latest");
-    expect(url).not.toContain("secret");
-    expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("secret");
+    expect(url).toBe("https://forge.test/v1/ask/fast");
+    expect((init.headers as Record<string, string>)["x-forge-code"]).toBe("forge-7kqm-2xvd");
   });
 
   it("asks the other model when the first is overloaded, but not when the request itself is wrong", async () => {
     const busyThenOk = vi.fn().mockResolvedValueOnce(answer("busy", 503)).mockResolvedValueOnce(answer("hello"));
     vi.stubGlobal("fetch", busyThenOk);
-    const provider = new GeminiProvider({ apiKey: "k" });
+    const provider = new GeminiProvider(SERVER);
     const result = await provider.chat({ messages: [{ role: "user", content: "hi" }] });
     expect(result.content).toBe("hello");
-    expect(result.model).toBe("gemini-flash-lite-latest");
+    expect(result.model).toBe("fast");
 
     const wrong = vi.fn().mockResolvedValue(answer("bad", 400));
     vi.stubGlobal("fetch", wrong);
@@ -96,23 +96,17 @@ describe("gemini requests", () => {
       .mockResolvedValueOnce(answer("busy", 503))
       .mockResolvedValueOnce(answer("here now"));
     vi.stubGlobal("fetch", fetchMock);
-    const result = await new GeminiProvider({ apiKey: "k" }).chat({ messages: [{ role: "user", content: "hi" }], fast: true });
+    const result = await new GeminiProvider(SERVER).chat({ messages: [{ role: "user", content: "hi" }], fast: true });
     expect(result.content).toBe("here now");
   });
 
   it("never answers a new photo from the cache of an old one", async () => {
     const fetchMock = vi.fn(async () => answer("ok"));
     vi.stubGlobal("fetch", fetchMock);
-    const client = new AIClient(new GeminiProvider({ apiKey: "k" }));
+    const client = new AIClient(new GeminiProvider(SERVER));
     await client.chat({ messages: [{ role: "user", content: "this?", media: [PHOTO] }] });
     await client.chat({ messages: [{ role: "user", content: "this?", media: [{ ...PHOTO, data: "CCCC" }] }] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("says so when the provider can't read attachments", async () => {
-    await expect(
-      new OpenAIProvider({ apiKey: "k" }).chat({ messages: [{ role: "user", content: "", media: [AUDIO] }] })
-    ).rejects.toThrow("can't read attachments");
   });
 });
 
@@ -179,7 +173,7 @@ describe("a turn with the mentor", () => {
       answer(JSON.stringify({ heard: "gym at six", seen: "", reply: "evening again?", day: "gym at 6pm" }))
     );
     vi.stubGlobal("fetch", fetchMock);
-    const service = createMentorConversationService(new AIClient(new GeminiProvider({ apiKey: "k" })));
+    const service = createMentorConversationService(new AIClient(new GeminiProvider(SERVER)));
     const result = await service.respond(turnInput({ media: [AUDIO], daySoFar: "college 9am to 5pm", evidence: ["gym: kept 2 of 7"] }));
     expect(result).toEqual({ ok: true, turn: { heard: "gym at six", seen: "", reply: "evening again?", day: "gym at 6pm", remember: null, changes: [], forget: null } });
     const sent = fetchMock.mock.calls[0][1].body as string;

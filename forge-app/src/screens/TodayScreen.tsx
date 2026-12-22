@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -12,6 +12,7 @@ import Divider from "../components/ui/Divider";
 import CommitmentRow from "../components/commitment/CommitmentRow";
 import FadeInView from "../components/ui/FadeInView";
 import PredictionCard from "../components/intelligence/PredictionCard";
+import { inviteCode } from "../ai/InviteCode";
 import { useForge } from "../context/ForgeContext";
 import { useAIDevPanel } from "../context/AIDevPanelContext";
 import { useDayState } from "../hooks/useDayState";
@@ -163,6 +164,7 @@ export default function TodayScreen() {
     }, [])
   );
   const { todayPlan, personality, approvePlan, isLoading, userName } = useForge();
+  const codeStatus = useSyncExternalStore(inviteCode.subscribe, inviteCode.status);
   const { openPanel } = useAIDevPanel();
   const dayState = useDayState(todayPlan);
   const commitments = todayPlan?.commitments ?? [];
@@ -551,6 +553,11 @@ export default function TodayScreen() {
           <Pressable style={styles.resetButton} onPress={() => navigation.navigate("Known")} accessibilityRole="button">
             <Text style={styles.resetButtonText}>what forge knows</Text>
           </Pressable>
+          {codeStatus !== "on" && (
+            <Pressable style={styles.resetButton} onPress={() => navigation.navigate("OnboardingCode", { from: "today" })} accessibilityRole="button">
+              <Text style={styles.resetButtonText}>invite code</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.resetButton} onPress={handleReset}>
             <Text style={styles.resetButtonText}>reset forge</Text>
           </Pressable>
