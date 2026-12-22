@@ -634,6 +634,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   resetRow: {
+    flexWrap: "wrap",
+    columnGap: 16,
     paddingTop: 24,
     paddingHorizontal: 24,
     flexDirection: "row",

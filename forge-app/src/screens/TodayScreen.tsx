@@ -571,6 +571,8 @@ export default function TodayScreen() {
 
 const styles = StyleSheet.create({
   quietRow: {
+    flexWrap: "wrap",
+    columnGap: 16,
     flexDirection: "row",
     justifyContent: "center",
     gap: 32,
