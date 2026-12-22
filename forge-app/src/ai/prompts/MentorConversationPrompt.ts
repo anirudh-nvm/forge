@@ -33,6 +33,7 @@ const DAY_FIELD = `  "day": "everything they want in TODAY's plan so far, or emp
 const DAY_RULES = `Rules for "day":
 - One simple line in English like: college 9am to 5pm, gym at 6pm, dsa 2 hours in 2 sessions, call mom at 8pm
 - Start from the day so far and apply what they just said: add, change and remove. Leave out anything that is not for today, or that is already over at the time given as now.
+- Keep everything they asked for in "day", with its time, even when you question it in your reply. Questioning is for the reply. Only they can take something out.
 - Only what they asked for or showed as their own schedule. Never add your own suggestion unless they agreed to it. Keep times and lengths exactly as given, and never invent them.
 - Turn a timetable into the same simple form: maths 9am to 10:30am, physics lab 11am to 1pm.
 - For a rough time use "in the morning", "in the afternoon" or "in the evening". Write "tonight" as "in the evening".
@@ -45,6 +46,7 @@ const CHANGES_RULES = `Their day is already planned, and they came back to talk 
 
 Rules for "changes" (at most 6, usually an empty list):
 - Only what they just asked for, or just agreed to. Never repeat a change that was already agreed. Wondering, venting or asking a question is not a change.
+- An add or a move they asked for goes in "changes" right away, even when you question it in your reply. It is their day. "you missed my gym at 6" or "where is my gym?" means something is missing from the plan: add it.
 - If you asked them something about a change, like when or which one gives, it is not agreed yet. When they answer, give the whole change again with the answer in it.
 - "do": "add" something new, "move" to another time, "resize" to another length, "drop" to take it off today, "keep" when they take back a change agreed earlier.
 - "id": the short id from the plan, like "c2", or "n1" for something added in this conversation. Leave it null only for "add". If two things share a name and you can't tell which they mean, ask and leave it out.

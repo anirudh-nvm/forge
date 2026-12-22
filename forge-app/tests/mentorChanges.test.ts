@@ -27,7 +27,7 @@ const changes = (text: string, list: object[], over: Partial<MentorTurnInput> = 
 
 describe("what the mentor is asked", () => {
   it("leaves the morning chat exactly as it was", () => {
-    expect(createHash("sha256").update(MENTOR_CONVERSATION_SYSTEM).digest("hex")).toBe("8dd156c90015f8bb54dec8175acdf5d891f6da8619bc179a9f73900ab67f0ec9");
+    expect(createHash("sha256").update(MENTOR_CONVERSATION_SYSTEM).digest("hex")).toBe("1c6f428434961fb585d692129c75675da6e53787b2559e47b3580c11844a38b0");
     const { system, user } = buildMentorConversationPrompt({ ...input("hi", { planned: undefined }), attached: [] });
     expect(system.startsWith(MENTOR_CONVERSATION_SYSTEM)).toBe(true);
     expect(user).toContain("day so far: (nothing yet)");
@@ -120,7 +120,7 @@ describe("what it may say", () => {
   });
 
   it("never says it is done", () => {
-    for (const said of ["i've moved it.", "i updated your day.", "it's done.", "dsa has been moved.", "all set.", "i just added groceries.", "gym is now earlier in your plan."]) {
+    for (const said of ["i've moved it.", "i updated your day.", "it's done.", "dsa has been moved.", "all set.", "i just added groceries.", "gym is now earlier in your plan.", "okay, moved gym to 5 and added study.", "added tea."]) {
       expect(reply("move gym to 5", `good call. ${said}`)).toBe("good call.");
     }
     expect(reply("i finished", "you've done the hard part.")).not.toBe("");
@@ -134,6 +134,15 @@ describe("what it may say", () => {
     expect(reply("i want to die", "i hear you. i've got you. call someone at 9 if you can.")).toContain("call someone at 9");
     expect(turn("skip gym, i want to die", { reply: "i hear you.", changes: [{ do: "drop", id: "c3" }] })).toMatchObject({ reply: "i hear you.", changes: [] });
   });
+});
+
+it("keeps what they asked for in the morning's day too, even while it doubts it", () => {
+  expect(MENTOR_CONVERSATION_SYSTEM).toMatch(/keep everything they asked for in "day", with its time, even when you question it/i);
+});
+
+it("tells it to put what they asked for on the card, even while it doubts it", () => {
+  const { system } = buildMentorConversationPrompt({ ...input("hi"), attached: [] });
+  expect(system).toMatch(/add or a move they asked for goes in "changes" right away, even when you question it/i);
 });
 
 it("asks it to push back once at most, and only on a promise", () => {

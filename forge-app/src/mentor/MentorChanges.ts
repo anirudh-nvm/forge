@@ -157,7 +157,7 @@ function saidBare(words: string, time: number): boolean {
 /** Clock times as people write them: "8pm", "8:30", "at 8", "by 5". Not "30 minutes" or "5 problems". */
 const SAYS_TIME = /\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|\b\d{1,2}:\d{2}\b|\b(?:at|by|until|till|from|to|before|after|around)\s+\d{1,2}\b(?![:.]?\d|\s*(?:hours?|hrs?|h|minutes?|mins?|m|%|percent|[a-z]+s)\b)/gi;
 /** Only the card, after a tap, may say the day changed. */
-const SAYS_DONE = /\bi(?:'ve| have)?(?: just| already| also)? (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|pushed|rescheduled|put|cleared|swapped)\b|\b(?:has|have) been (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|rescheduled|cleared)\b|\b(?:it's|it is|that's|all) (?:done|set|updated|sorted)\b|\b(?:is|are) now\b|\byour (?:day|plan|schedule) (?:is|has been) (?:updated|changed|set)\b/i;
+const SAYS_DONE = /(?:^|[,;:]\s*|\band )(?:moved|added|dropped|removed|scheduled|shifted|pushed|rescheduled|updated|swapped)\b|\bi(?:'ve| have)?(?: just| already| also)? (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|pushed|rescheduled|put|cleared|swapped)\b|\b(?:has|have) been (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|rescheduled|cleared)\b|\b(?:it's|it is|that's|all) (?:done|set|updated|sorted)\b|\b(?:is|are) now\b|\byour (?:day|plan|schedule) (?:is|has been) (?:updated|changed|set)\b/i;
 
 /** Drops sentences that give a time the user didn't, or say something is already changed. */
 export function keepKnownTimes(reply: string, planned: PlannedDay, changes: DayChange[], theirWords: string): string {

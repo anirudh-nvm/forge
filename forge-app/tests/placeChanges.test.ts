@@ -109,6 +109,18 @@ describe("clashes", () => {
     nothing([{ type: "add", title: "dinner", start: 1200 }], "there's no room left for dsa if dinner is at 8 pm. which one gives?", full);
   });
 
+  it("leaves out the newest thing that doesn't fit, not what was agreed before", () => {
+    const plan = day(["Class", "3:00 PM", "5:00 PM", { locked: true }], ["DSA", "7:00 PM", "9:00 PM"], ["Call mom", "9:00 PM", "11:00 PM", { locked: true }]);
+    const tea: DayChange = { type: "add", id: "added-tea", title: "tea", start: 1020, minutes: 5 };
+    const dinner: DayChange = { type: "add", id: "added-dinner", title: "dinner", start: 1200 };
+    const gym: DayChange = { type: "add", id: "added-gym", title: "gym", start: 1080 };
+    const placed = place([dinner, tea, gym], plan);
+    expect(placed.rows.map((r) => r.id)).toEqual(["added-tea", "dsa", "added-dinner"]);
+    expect(placed.left).toEqual([gym]);
+    expect(placed.question).toBe("there's no room left for dsa if gym is at 6 pm. which one gives?");
+    expect(place([gym, tea, dinner], plan).left).toEqual([dinner]);
+  });
+
   it("does the rest when one change can't be done", () => {
     const placed = place([{ type: "add", title: "groceries", start: 840 }, { type: "drop", id: "gym" }]);
     expect(placed.rows.map((r) => r.id)).toEqual(["gym"]);

@@ -137,7 +137,12 @@ export function mergeChanges(soFar: DayChange[], next: DayChange[], taken: strin
 
 /** Thrown by one change that can't be done; the others still go ahead. */
 class CannotPlace extends Error {
-  constructor(readonly change: DayChange, readonly question: string) {
+  constructor(
+    readonly change: DayChange,
+    readonly question: string,
+    /** Set when any of several changes could give way: what to ask if it is this one. */
+    readonly options: { change: DayChange; question: string }[] = []
+  ) {
     super(question);
   }
 }
@@ -286,7 +291,8 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
   for (const { s, by } of pushed) {
     const start = free(s.end - s.start, from, Math.max(LATEST, s.end), s.start);
     if (start === null) {
-      throw new CannotPlace(by.change, `there's no room left for ${nameOf(s.c)} if ${nameOf(by.c)} is at ${spoken(by.start)}. which one gives?`);
+      const ask = (e: Slot) => `there's no room left for ${nameOf(s.c)} if ${nameOf(e.c)} is at ${spoken(e.start)}. which one gives?`;
+      throw new CannotPlace(by.change, ask(by), exact.map((e) => ({ change: e.change, question: ask(e) })));
     }
     down.push({ c: s.c, start, end: start + s.end - s.start });
     out.displacedBy.set(s.c.id, nameOf(by.c));
@@ -338,6 +344,20 @@ function rebuildTimeline(plan: TodayPlan, commitments: Commitment[]): TimelineIt
   return [...rest, ...items].sort((a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime));
 }
 
+/** What was agreed first stays: the newest change whose absence solves it is the one to ask about. */
+function newestToGive(plan: TodayPlan, wanted: DayChange[], problem: CannotPlace, now: number, activeId?: string): { change: DayChange; question: string } {
+  const newestFirst = [...problem.options].sort((a, b) => wanted.indexOf(b.change) - wanted.indexOf(a.change));
+  for (const option of newestFirst) {
+    try {
+      attempt(plan, wanted.filter((c) => c !== option.change), now, activeId);
+      return option;
+    } catch (e) {
+      if (!(e instanceof CannotPlace)) throw e;
+    }
+  }
+  return problem;
+}
+
 export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number, activeId?: string): Placed {
   let wanted = changes;
   const questions: string[] = [];
@@ -349,9 +369,10 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
       break;
     } catch (e) {
       if (!(e instanceof CannotPlace)) throw e;
-      questions.push(e.question);
-      left.push(e.change);
-      wanted = wanted.filter((c) => c !== e.change);
+      const blamed = newestToGive(plan, wanted, e, now, activeId);
+      questions.push(blamed.question);
+      left.push(blamed.change);
+      wanted = wanted.filter((c) => c !== blamed.change);
     }
   }
 
