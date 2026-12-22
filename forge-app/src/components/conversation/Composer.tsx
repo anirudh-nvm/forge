@@ -29,6 +29,8 @@ type Props = {
   busy: boolean;
   /** False when nothing is connected that can see or listen. */
   canAttach: boolean;
+  /** What the empty box says when typing is all there is. */
+  typeOnlyHint?: string;
 };
 
 function askForSettings(what: string) {
@@ -70,7 +72,7 @@ function IconButton({
   );
 }
 
-export default function Composer({ value, onChangeText, attachment, onAttachmentChange, onSend, busy, canAttach }: Props) {
+export default function Composer({ value, onChangeText, attachment, onAttachmentChange, onSend, busy, canAttach, typeOnlyHint = "tell me about your day..." }: Props) {
   const recorder = useAudioRecorder(RECORDING);
   const recorderState = useAudioRecorderState(recorder, 250);
   const [recording, setRecording] = useState(false);
@@ -205,7 +207,7 @@ export default function Composer({ value, onChangeText, attachment, onAttachment
         )}
         <TextInput
           style={styles.input}
-          placeholder={canAttach ? "talk, type or show me..." : "tell me about your day..."}
+          placeholder={canAttach ? "talk, type or show me..." : typeOnlyHint}
           placeholderTextColor={Colors.muted}
           value={value}
           onChangeText={(text) => onChangeText(text.toLowerCase())}

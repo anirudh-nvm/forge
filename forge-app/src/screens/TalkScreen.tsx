@@ -23,6 +23,8 @@ import { dayMinutesNow } from "../utils/timeUtils";
 type Nav = NativeStackNavigationProp<RootStackParamList, "Talk">;
 
 const CLOCK_MS = 30 * 1000;
+/** The top lines stop growing here, so very large text still leaves room for the conversation. */
+const HEADER_SCALE = 1.4;
 const OPENING = "want to change or add something today?";
 
 function useClock(): Date {
@@ -114,15 +116,15 @@ export default function TalkScreen() {
           <View style={styles.lines}>
             {ahead ? (
               <>
-                <Text style={styles.now} accessibilityRole="header">{ahead.now}</Text>
-                {ahead.next !== "" && <Text style={styles.next}>{ahead.next}</Text>}
+                <Text style={styles.now} accessibilityRole="header" maxFontSizeMultiplier={HEADER_SCALE}>{ahead.now}</Text>
+                {ahead.next !== "" && <Text style={styles.next} maxFontSizeMultiplier={HEADER_SCALE}>{ahead.next}</Text>}
               </>
             ) : (
               <Text style={styles.now}>there's no plan for today yet.</Text>
             )}
           </View>
           <Pressable style={styles.close} onPress={() => navigation.goBack()} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.closeText}>close</Text>
+            <Text style={styles.closeText} maxFontSizeMultiplier={HEADER_SCALE}>close</Text>
           </Pressable>
         </View>
 
@@ -163,6 +165,7 @@ export default function TalkScreen() {
               onSend={handleSend}
               busy={chat.thinking || saving}
               canAttach={canAttach}
+              typeOnlyHint="what should change?"
             />
           </View>
         )}
