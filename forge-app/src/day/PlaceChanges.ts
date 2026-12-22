@@ -358,7 +358,7 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
     else if (result.letGo.has(c.id)) rows.push({ kind: "let_go", ...row });
     else if (!was) rows.push({ kind: "added", ...row });
     else if (span(was) !== span(c)) {
-      rows.push({ kind: "changed", ...row, was: was.startTime, ...(result.asked.has(c.id) ? {} : { madeRoom: true }) });
+      rows.push({ kind: "changed", ...row, was: was.startTime === c.startTime ? `until ${was.endTime}` : was.startTime, ...(result.asked.has(c.id) ? {} : { madeRoom: true }) });
     }
   }
   // At the same time, what goes comes before what takes its place.

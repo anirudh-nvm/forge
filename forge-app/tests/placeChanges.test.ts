@@ -213,6 +213,10 @@ it("writes the card", () => {
   ]);
 });
 
+it("shows the old end when only the length changed", () => {
+  expect(cardLines(place([{ type: "resize", id: "dsa", minutes: 60 }]))).toEqual([{ mark: "~", name: "dsa", time: "7:00 – 8:00", was: "until 9:00" }]);
+});
+
 it("never loses, overlaps or rewrites anything, on 500 random days", () => {
   let seed = 7;
   const rand = (n: number) => (seed = (seed * 48271) % 2147483647) % n;

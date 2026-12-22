@@ -1,3 +1,5 @@
+import type { ChangeRow } from "../day/PlaceChanges";
+import { parseTimeToMinutes } from "../utils/timeUtils";
 import type { TimelineEvent } from "../types/events";
 import type { TodayPlan } from "../types/todayPlan";
 import type { Adjustment } from "./AdjustmentEngine";
@@ -69,6 +71,18 @@ export function recordAdjustment(adjustment: Adjustment, commitmentTitle: string
     commitmentId: adjustment.type === "addTask" ? adjustment.title.toLowerCase().replace(/\s+/g, "-") : (adjustment as { taskId?: string }).taskId,
     title: commitmentTitle,
     details,
+  });
+}
+
+/** A change agreed in the chat after planning. */
+export function recordChange(row: ChangeRow): void {
+  const later = row.was !== undefined && parseTimeToMinutes(row.time) > parseTimeToMinutes(row.was);
+  const start = row.time.split(" – ")[0];
+  addTimelineEvent({
+    type: row.kind === "added" ? "added" : row.kind === "removed" ? "deleted" : row.was?.startsWith("until") ? "durationUpdated" : later ? "movedLater" : "movedEarlier",
+    commitmentId: row.id,
+    title: row.name,
+    details: row.was ? `${row.was} → ${start}` : undefined,
   });
 }
 

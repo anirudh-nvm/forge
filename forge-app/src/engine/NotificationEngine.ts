@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { displayTitle, type Commitment } from "../types/commitment";
-import { parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
+import { dayMinutesNow, parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -18,8 +18,9 @@ function parseTimeToMinutes(timeStr: string): number {
 }
 
 function scheduledDate(timeStr: string): Date {
+  // Up after midnight, today's plan still counts from the day before.
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, now.getHours() * 60 + now.getMinutes() - dayMinutesNow(now));
   const minutes = parseTimeToMinutes(timeStr);
   if (minutes < 0) return today;
   return new Date(today.getTime() + minutes * 60 * 1000);
@@ -113,6 +114,7 @@ export async function schedulePlanReminders(
   await cancelAllScheduled();
 
   for (const c of commitments) {
+    if (c.completed) continue;
     await scheduleCommitmentReminder(c);
     await scheduleFollowUp(c);
   }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { TodayPlan, Session, SessionOutcome, TrustScore } from "../types/todayPlan";
 import type { MissReason } from "../types/commitment";
 import type { Adjustment } from "../engine/AdjustmentEngine";
@@ -34,8 +34,10 @@ import {
 } from "../engine/LifecycleEngine";
 import { generateMorningSentence } from "../engine/Summarizer";
 import { promoteToActive } from "../engine/PlanStatusEngine";
-import { loadTimeline, recordStarted, recordCompleted, recordSkipped } from "../engine/TimelineEngine";
+import { loadTimeline, recordChange, recordStarted, recordCompleted, recordSkipped } from "../engine/TimelineEngine";
 import { StorageEngine } from "../storage/StorageEngine";
+import { activeSessionId, confirmChanges, letGo, sessionAfter } from "../day/ApplyChanges";
+import type { DayChange, Placed } from "../day/PlaceChanges";
 import { applyMoreTime, moreTimeMessage, planMoreTime } from "../day/MoreTime";
 import { addDays, DAY_START_HOUR, forgeDate, setStartedEarly } from "../day/ForgeDay";
 import { dayMinutesNow } from "../utils/timeUtils";
@@ -97,6 +99,8 @@ type ForgeContextType = ForgeState & {
   startNextDayEarly: () => Promise<void>;
   adjustPlan: (adjustment: Adjustment) => void;
   adjustFromText: (text: string) => Promise<AdjustFromTextResult>;
+  /** Saves changes agreed in the chat, unless the day has moved on: then it returns the new card. */
+  applyChanges: (changes: DayChange[], shown: Placed) => Promise<{ ok: true } | { ok: false; placed: Placed }>;
   approvePlan: () => void;
   startSession: (commitmentId: string) => void;
   initializeDay: () => Promise<void>;
@@ -478,6 +482,49 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     setMorningSentence("");
   }, [todayPlan, trustScore, userName, lifeDirection, priorities]);
 
+  // The tap must see the latest day, not the one from when the card was drawn.
+  const latest = useRef({ plan: todayPlan, session: currentSession });
+  useEffect(() => {
+    latest.current = { plan: todayPlan, session: currentSession };
+  }, [todayPlan, currentSession]);
+
+  const applyChanges = useCallback(async (changes: DayChange[], shown: Placed) => {
+    const { plan: before, session } = latest.current;
+    if (!before) return { ok: false as const, placed: { ...shown, rows: [], because: "", question: null } };
+    const now = new Date();
+    const result = confirmChanges(before, shown, changes, dayMinutesNow(now), activeSessionId(session, now));
+    if (!result.ok) return result;
+
+    const { plan } = result;
+    const nextSession = sessionAfter(session, plan);
+    latest.current = { plan, session: nextSession };
+    setTodayPlan(plan);
+    if (nextSession !== session) setCurrentSession(nextSession);
+
+    const gone = letGo(before, plan);
+    if (gone.length > 0) {
+      setTrustScore((score) => gone.reduce((sum, g) => updateTrustScore(sum, g.commitment.id, g.outcome, g.commitment.locked), score));
+      setCompletedCommitments((prev) => [...new Set([...prev, ...gone.map((g) => g.commitment.id)])]);
+      for (const { commitment, outcome } of gone) {
+        recordSkipped(commitment.id, commitment.title);
+        await MemoryEngine.recordOutcome({
+          title: commitment.title,
+          plannedDate: forgeDate(now),
+          plannedStart: commitment.startTime,
+          plannedEnd: commitment.endTime,
+          outcome,
+        }).catch(() => {});
+      }
+      BeliefsEngine.buildBeliefsFromMemory().catch(() => {});
+    }
+    for (const row of shown.rows) {
+      if (row.kind !== "let_go") recordChange(row);
+    }
+    const NE = await tryImportNative(() => import("../engine/NotificationEngine"));
+    if (NE) await NE.schedulePlanReminders(plan.commitments).catch(() => {});
+    return { ok: true as const };
+  }, []);
+
   const adjustPlan = useCallback((adjustment: Adjustment) => {
     if (!todayPlan) return;
 
@@ -698,6 +745,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         generateTodayPlan,
         adjustPlan,
         adjustFromText,
+        applyChanges,
         approvePlan,
         startSession,
         initializeDay,
