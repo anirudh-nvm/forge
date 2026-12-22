@@ -226,3 +226,21 @@ export function isToldMemory(v: unknown): v is ToldMemory {
     (m.on === undefined || isRealDate(m.on))
   );
 }
+
+const GROUPS: [MemoryKind, string][] = [
+  ["reason", "why it matters"],
+  ["obstacle", "what gets in the way"],
+  ["helps", "what helps"],
+  ["date", "big dates"],
+  ["other", "also"],
+];
+
+/** Newest first, except dates, which are soonest first. */
+export function groupMemories(list: ToldMemory[]): { title: string; items: ToldMemory[] }[] {
+  return GROUPS.map(([kind, title]) => ({
+    title,
+    items: list
+      .filter((m) => m.kind === kind)
+      .sort((a, b) => (kind === "date" ? (a.on ?? "").localeCompare(b.on ?? "") : b.toldOn.localeCompare(a.toldOn))),
+  })).filter((g) => g.items.length > 0);
+}

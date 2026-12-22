@@ -556,15 +556,25 @@ export default function TodayScreen() {
           </Pressable>
         )}
 
-        <Pressable style={styles.resetButton} onPress={handleReset}>
-          <Text style={styles.resetButtonText}>reset forge</Text>
-        </Pressable>
+        <View style={styles.quietRow}>
+          <Pressable style={styles.resetButton} onPress={() => navigation.navigate("Known")} accessibilityRole="button">
+            <Text style={styles.resetButtonText}>what forge knows</Text>
+          </Pressable>
+          <Pressable style={styles.resetButton} onPress={handleReset}>
+            <Text style={styles.resetButtonText}>reset forge</Text>
+          </Pressable>
+        </View>
       </FadeInView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  quietRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 32,
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

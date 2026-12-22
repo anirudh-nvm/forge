@@ -17,20 +17,13 @@ import { Colors } from "../constants/colors";
 import { FontFamily, Typography } from "../constants/typography";
 import FadeInView from "../components/ui/FadeInView";
 import Composer from "../components/conversation/Composer";
-import MessageBubble, { type ChatMessage } from "../components/conversation/MessageBubble";
+import MessageBubble from "../components/conversation/MessageBubble";
 import TypingIndicator from "../components/conversation/TypingIndicator";
+import MemoryLine from "../components/conversation/MemoryLine";
 import { useConversation } from "../ai/ConversationProvider";
-import type { MentorTurnResult } from "../ai/services/MentorConversationService";
-import { loadMentorEvidence } from "../mentor/MentorEvidence";
+import { useMentorChat } from "../hooks/useMentorChat";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
-import type { MediaPart } from "../ai/types/AIResponse";
-import {
-  AttachmentTooLargeError,
-  MAX_VIDEO_SECONDS,
-  discardVoiceNote,
-  readAttachments,
-  type Attachment,
-} from "../media/Attachments";
+import type { Attachment } from "../media/Attachments";
 import ChatMemorySurface, { type MemoryInsight } from "../components/intelligence/ChatMemorySurface";
 import ChatPredictionSurface from "../components/intelligence/ChatPredictionSurface";
 import HigherSelfSurface from "../components/intelligence/HigherSelfSurface";
@@ -97,22 +90,17 @@ const ENERGY_OPTIONS: { label: string; level: EnergyLevel }[] = [
 
 export default function ConversationScreen() {
   const navigation = useNavigation<Nav>();
-  const { generateTodayPlan, startNextDayEarly, userName, lifeDirection, setLifeDirection, priorities } = useForge();
-  const { converse, canAttach } = useConversation();
+  const { generateTodayPlan, startNextDayEarly, userName, lifeDirection, setLifeDirection } = useForge();
+  const { canAttach } = useConversation();
+  const chat = useMentorChat();
+  const { messages, say, input, day, unheard } = chat;
   const [phase, setPhase] = useState<ArrivalPhase>("greeting");
-  const [inputText, setInputText] = useState("");
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
-  // Today as understood so far. Nothing is planned until the user says so.
-  const [day, setDay] = useState("");
-  // A voice note that didn't get through, kept so it needn't be said twice.
-  const [unheard, setUnheard] = useState<Attachment | null>(null);
-  const [mentorHasSpoken, setMentorHasSpoken] = useState(false);
   const [energy, setEnergy] = useState<EnergyLevel | undefined>(undefined);
   const [personality, setPersonality] = useState<MentorPersonality>("mentor");
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [isClarifying, setIsClarifying] = useState(false);
   const [pendingContext, setPendingContext] = useState("");
-  const [isUpdating, setIsUpdating] = useState(false);
+  const [isPlanning, setIsPlanning] = useState(false);
+  const isUpdating = isPlanning || chat.thinking;
   const [referenceContext, setReferenceContext] = useState<ReferenceContext | null>(null);
   const [memoryInsights, setMemoryInsights] = useState<MemoryInsight[]>([]);
   const [activePredictions, setActivePredictions] = useState<Prediction[]>([]);
@@ -185,11 +173,11 @@ export default function ConversationScreen() {
     const timer = setTimeout(() => {
       setPhase("energy_ask");
       const question = referenceContext?.question ?? "how are you feeling today?";
-      setChatHistory([{ role: "forge", text: question }]);
+      say({ role: "forge", text: question });
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [phase, referenceContext]);
+  }, [phase, referenceContext, say]);
 
   useEffect(() => {
     if (
@@ -200,7 +188,7 @@ export default function ConversationScreen() {
     ) {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }
-  }, [phase, chatHistory]);
+  }, [phase, messages]);
 
   const handleEnergySelect = async (level: EnergyLevel, label: string) => {
     setEnergy(level);
@@ -210,19 +198,18 @@ export default function ConversationScreen() {
       confidence: 1.0,
     });
 
-    setChatHistory((prev) => [...prev, { role: "user", text: label }]);
+    say({ role: "user", text: label });
 
     const response = getEnergyResponse(level);
     setPhase("energy_ack");
-    setChatHistory((prev) => [...prev, { role: "forge", text: response }]);
+    say({ role: "forge", text: response });
 
     setTimeout(() => {
       if (referenceContext?.shouldReferenceYesterday && referenceContext.yesterdayMessage) {
         setPhase("yesterday_ref");
-        setChatHistory((prev) => [
-          ...prev,
-          { role: "forge", text: referenceContext.yesterdayMessage! },
-        ]);
+        say(
+          { role: "forge", text: referenceContext.yesterdayMessage! }
+        );
 
         setTimeout(askAboutLateNight, 2000);
       } else {
@@ -233,7 +220,7 @@ export default function ConversationScreen() {
 
   const askPlanning = (text = startAtRef.current ? "walk me through the day, from when you wake up." : "walk me through today.") => {
     setPhase("planning_ask");
-    setChatHistory((prev) => [...prev, { role: "forge", text }]);
+    say({ role: "forge", text });
   };
 
   // Asked once, for anyone who hasn't said who they're becoming (onboarding
@@ -244,25 +231,23 @@ export default function ConversationScreen() {
       return;
     }
     setPhase("direction_ask");
-    setChatHistory((prev) => [
-      ...prev,
-      { role: "forge", text: "one question before we plan: who are you trying to become right now? one line is enough." },
-    ]);
+    say(
+      { role: "forge", text: "one question before we plan: who are you trying to become right now? one line is enough." }
+    );
   };
 
   const handleDirection = async (text: string | null) => {
     const direction = text ? normalizeDirection(text) : "";
-    setInputText("");
+    chat.setInput("");
     if (direction) {
       await setLifeDirection(direction);
-      setChatHistory((prev) => [
-        ...prev,
+      say(
         { role: "user", text: direction },
-        { role: "forge", text: `got it. i'll connect your days to becoming ${direction}.` },
-      ]);
+        { role: "forge", text: `got it. i'll connect your days to becoming ${direction}.` }
+      );
     } else {
       await StorageEngine.saveDirectionSkippedAt(new Date().toISOString()).catch(() => {});
-      setChatHistory((prev) => [...prev, { role: "user", text: "not now" }]);
+      say({ role: "user", text: "not now" });
     }
     askAboutCarried();
   };
@@ -274,17 +259,16 @@ export default function ConversationScreen() {
       return;
     }
     setPhase("carry_ask");
-    setChatHistory((prev) => [...prev, { role: "forge", text: carryOverQuestion(carried) }]);
+    say({ role: "forge", text: carryOverQuestion(carried) });
   };
 
   const handleCarryChoice = async (carry: boolean) => {
     await StorageEngine.clearCarryOver().catch(() => {});
     if (carry) setCarryAccepted(carried);
-    setChatHistory((prev) => [
-      ...prev,
+    say(
       { role: "user", text: carry ? "carry it over" : "let it go" },
-      { role: "forge", text: carry ? "okay, it's on today's list." : "okay, letting it go." },
-    ]);
+      { role: "forge", text: carry ? "okay, it's on today's list." : "okay, letting it go." }
+    );
     askAboutLearning(carry ? "walk me through the rest of today." : undefined);
   };
 
@@ -295,7 +279,7 @@ export default function ConversationScreen() {
       return;
     }
     setPhase("learn_ask");
-    setChatHistory((prev) => [...prev, { role: "forge", text: learning.question }]);
+    say({ role: "forge", text: learning.question });
   };
 
   const handleLearningChoice = (yes: boolean) => {
@@ -319,11 +303,10 @@ export default function ConversationScreen() {
     }
     setLearning(null);
     learningRef.current = null;
-    setChatHistory((prev) => [
-      ...prev,
+    say(
       { role: "user", text: learningChoiceLabels(learning)[yes ? 0 : 1] },
-      { role: "forge", text: reply },
-    ]);
+      { role: "forge", text: reply }
+    );
     askPlanning(carryText ? "walk me through the rest of today." : undefined);
   };
 
@@ -336,29 +319,28 @@ export default function ConversationScreen() {
       return;
     }
     setPhase("late_ask");
-    setChatHistory((prev) => [
-      ...prev,
-      { role: "forge", text: `it's ${formatWake(now.getHours() * 60 + now.getMinutes())}. planning for after you sleep?` },
-    ]);
+    say(
+      { role: "forge", text: `it's ${formatWake(now.getHours() * 60 + now.getMinutes())}. planning for after you sleep?` }
+    );
   };
 
   const handleLateChoice = (afterSleep: boolean) => {
-    setChatHistory((prev) => [...prev, { role: "user", text: afterSleep ? "after I sleep" : "I'm still going" }]);
+    say({ role: "user", text: afterSleep ? "after I sleep" : "I'm still going" });
     if (!afterSleep) {
-      setChatHistory((prev) => [...prev, { role: "forge", text: "okay, the rest of tonight then." }]);
+      say({ role: "forge", text: "okay, the rest of tonight then." });
       askAboutDirection();
       return;
     }
     if (wakeMinutes === null) {
       setPhase("wake_ask");
-      setChatHistory((prev) => [...prev, { role: "forge", text: "what time do you usually wake up?" }]);
+      say({ role: "forge", text: "what time do you usually wake up?" });
       return;
     }
     beginAfterSleep(wakeMinutes);
   };
 
   const handleWakeChoice = async (minutes: number) => {
-    setChatHistory((prev) => [...prev, { role: "user", text: formatWake(minutes) }]);
+    say({ role: "user", text: formatWake(minutes) });
     setWakeMinutes(minutes);
     await StorageEngine.saveWakeMinutes(minutes).catch(() => {});
     beginAfterSleep(minutes);
@@ -378,25 +360,23 @@ export default function ConversationScreen() {
     const prompt = await loadLearningPrompt(forgeDate()).catch(() => null);
     setLearning(prompt);
     learningRef.current = prompt;
-    setChatHistory((prev) => [...prev, { role: "forge", text: `okay. we'll start at ${formatWake(wake)}.` }]);
+    say({ role: "forge", text: `okay. we'll start at ${formatWake(wake)}.` });
     askAboutDirection();
   };
-
-  const say = (text: string) => setChatHistory((prev) => [...prev, { role: "forge", text }]);
 
   const planDay = async (text: string) => {
     // Checked against everything said so far, so a follow-up message can't re-add it.
     const stillOwed = stillCarried(carryAccepted, text);
     const fullContext = [stillOwed.length > 0 ? carryOverText(stillOwed) : "", text].filter(Boolean).join("\n");
 
-    setIsUpdating(true);
+    setIsPlanning(true);
     try {
       const result = await generateTodayPlan(fullContext, startAt ? { startAt } : undefined);
       const hasCommitments = result.todayPlan.commitments.length > 0;
 
       // Nothing to plan yet: ask, instead of opening an empty day.
       if (!hasCommitments) {
-        say(result.todayPlan.greeting);
+        say({ role: "forge", text: result.todayPlan.greeting });
         setPendingContext(text);
         setIsClarifying(true);
         return;
@@ -404,95 +384,44 @@ export default function ConversationScreen() {
       await updateThreadStatus("planning");
       setIsClarifying(false);
       setPhase("planning_complete");
-      say("alright. here's how it fits.");
+      say({ role: "forge", text: "alright. here's how it fits." });
       // Today opens on the draft, where nothing starts until they say it looks good.
       setTimeout(() => navigation.navigate("Today"), 900);
     } catch {
-      say("i couldn't put that together. try once more?");
+      say({ role: "forge", text: "i couldn't put that together. try once more?" });
     } finally {
-      setIsUpdating(false);
+      setIsPlanning(false);
     }
   };
 
   const handleSend = async (attachments: Attachment[]) => {
     if (isUpdating) return;
-    const typed = inputText.trim();
+    const typed = input.trim();
     if (phase === "direction_ask") {
       if (typed) await handleDirection(typed);
       return;
     }
     if (!typed && attachments.length === 0) return;
 
-    const history = chatHistory;
-    const mine: ChatMessage = { role: "user", text: typed, attachments };
-    setInputText("");
-    setAttachment(null);
-    setChatHistory([...history, mine]);
-
     if (isClarifying && attachments.length === 0) {
+      chat.setInput("");
+      say({ role: "user", text: typed });
       await planDay(`${pendingContext}\n${typed}`);
       return;
     }
 
-    // Couldn't take the attachment in: put everything back so nothing is lost.
-    const giveBack = (reason: string) => {
-      setChatHistory([...history, { role: "forge", text: reason }]);
-      setInputText(typed);
-      setAttachment(attachments.find((a) => a.kind !== "audio") ?? null);
-      setUnheard(attachments.find((a) => a.kind === "audio") ?? null);
-    };
-    setUnheard(null);
-
-    setIsUpdating(true);
-    let result: MentorTurnResult;
-    try {
-      const media: MediaPart[] = await readAttachments(attachments);
-      result = await converse({
-        text: typed,
-        media,
-        history,
-        daySoFar: day || (isClarifying ? pendingContext : ""),
-        memories: [],
-        direction: lifeDirection,
-        declined: [],
-        today: forgeDate(),
-        evidence: await loadMentorEvidence(lifeDirection, priorities).catch(() => []),
-        name: userName || undefined,
-        energy,
-        personality,
-        now: startAt ?? new Date(),
-      });
-    } catch (e) {
-      giveBack(
-        e instanceof AttachmentTooLargeError
-          ? `that's too big for me to take in. try something under ${MAX_VIDEO_SECONDS} seconds.`
-          : "i couldn't open that. try again?"
-      );
-      return;
-    } finally {
-      setIsUpdating(false);
-    }
-
-    if (!result.ok) {
-      // Words alone don't need the mentor: the planner on the phone reads them.
-      if (attachments.length === 0) await planDay([day, typed].filter(Boolean).join("\n"));
-      else giveBack("i couldn't take that in just now. it's still here, so try again in a moment, or type it.");
-      return;
-    }
-
-    const { heard, reply, day: understood } = result.turn;
-    attachments.forEach(discardVoiceNote);
-    setChatHistory([
-      ...history,
-      { ...mine, text: [typed, heard].filter(Boolean).join("\n") },
-      { role: "forge", text: reply },
-    ]);
-    setDay(understood);
-    setMentorHasSpoken(true);
+    const outcome = await chat.send(attachments, {
+      daySoFar: day || (isClarifying ? pendingContext : ""),
+      energy,
+      personality,
+      now: startAt ?? new Date(),
+    });
+    // Words alone don't need the mentor: the planner on the phone reads them.
+    if (outcome === "unavailable") await planDay([day, typed].filter(Boolean).join("\n"));
   };
 
   // Once they're talking, the conversation gets the room.
-  const talking = day !== "" || isUpdating || chatHistory[chatHistory.length - 1]?.role === "user" || mentorHasSpoken;
+  const talking = day !== "" || isUpdating || messages[messages.length - 1]?.role === "user" || chat.mentorHasSpoken;
 
   const handleReset = () => {
     Alert.alert("reset forge?", "this clears everything and starts fresh.", [
@@ -518,18 +447,21 @@ export default function ConversationScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View style={styles.resetRow}>
+          <Pressable onPress={() => navigation.navigate("Known")} accessibilityRole="button" hitSlop={12}>
+            <Text style={styles.resetText}>what forge knows</Text>
+          </Pressable>
           <Pressable onPress={handleReset}>
             <Text style={styles.resetText}>reset forge</Text>
           </Pressable>
         </View>
 
-        <View style={chatHistory.length > 0 ? styles.contentCompact : styles.content}>
+        <View style={messages.length > 0 ? styles.contentCompact : styles.content}>
           <FadeInView delay={200}>
-            <Text style={chatHistory.length > 0 ? styles.greetingCompact : styles.greeting}>{getPersonalizedGreeting(userName)}</Text>
+            <Text style={messages.length > 0 ? styles.greetingCompact : styles.greeting}>{getPersonalizedGreeting(userName)}</Text>
           </FadeInView>
         </View>
 
-        {chatHistory.length > 0 && (
+        {messages.length > 0 && (
           <ScrollView
             ref={scrollViewRef}
             style={styles.chatContainer}
@@ -538,8 +470,17 @@ export default function ConversationScreen() {
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
           >
-            {chatHistory.map((msg, i) => (
-              <MessageBubble key={i} message={msg} />
+            {messages.map((msg) => (
+              <View key={msg.id}>
+                <MessageBubble message={msg} />
+                {msg.notice && (
+                  <MemoryLine
+                    notice={msg.notice}
+                    onAction={(action) => chat.answer(msg, action)}
+                    onOpen={() => navigation.navigate("Known")}
+                  />
+                )}
+              </View>
             ))}
             {isUpdating && <TypingIndicator label="forge is thinking" />}
           </ScrollView>
@@ -650,7 +591,7 @@ export default function ConversationScreen() {
         {unheard && !isUpdating && (
           <View style={styles.dayCard}>
             <Text style={styles.dayText}>your voice note is still here.</Text>
-            <Pressable accessibilityRole="button" style={styles.planButton} onPress={() => handleSend([...(attachment ? [attachment] : []), unheard])}>
+            <Pressable accessibilityRole="button" style={styles.planButton} onPress={() => handleSend([...(chat.attachment ? [chat.attachment] : []), unheard])}>
               <Text style={styles.planText}>send again</Text>
             </Pressable>
           </View>
@@ -669,10 +610,10 @@ export default function ConversationScreen() {
         {(phase === "planning_ask" || phase === "direction_ask") && (
           <FadeInView delay={200} style={styles.footer}>
             <Composer
-              value={inputText}
-              onChangeText={setInputText}
-              attachment={attachment}
-              onAttachmentChange={setAttachment}
+              value={input}
+              onChangeText={chat.setInput}
+              attachment={chat.attachment}
+              onAttachmentChange={chat.setAttachment}
               onSend={handleSend}
               busy={isUpdating}
               canAttach={canAttach && phase === "planning_ask"}
@@ -694,8 +635,9 @@ const styles = StyleSheet.create({
   },
   resetRow: {
     paddingTop: 24,
-    paddingRight: 24,
-    alignItems: "flex-end",
+    paddingHorizontal: 24,
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
   resetText: {
     fontSize: Typography.footnote,

@@ -4,6 +4,7 @@ import {
   considerMemory,
   describeMemory,
   dropExpired,
+  groupMemories,
   memoryLines,
   resolveForget,
   type MemoryContext,
@@ -198,5 +199,24 @@ describe("the edges", () => {
 
   it("writes lines for the AI", () => {
     expect(memoryLines([saved()])).toEqual(["m1 | reason | the internship is for your family | told you dec 20"]);
+  });
+});
+
+describe("the page", () => {
+  it("groups in a steady order and leaves out empty groups", () => {
+    const list = [
+      saved({ id: "o", kind: "other" }),
+      saved({ id: "late", kind: "date", on: "2027-02-01" }),
+      saved({ id: "soon", kind: "date", on: "2027-01-09" }),
+      saved({ id: "old", toldOn: "2026-12-01" }),
+      saved({ id: "new", toldOn: "2026-12-20" }),
+      saved({ id: "h", kind: "helps" }),
+    ];
+    expect(groupMemories(list).map((g) => [g.title, g.items.map((m) => m.id)])).toEqual([
+      ["why it matters", ["new", "old"]],
+      ["what helps", ["h"]],
+      ["big dates", ["soon", "late"]],
+      ["also", ["o"]],
+    ]);
   });
 });

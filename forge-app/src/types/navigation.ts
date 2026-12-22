@@ -8,6 +8,7 @@ export type RootStackParamList = {
   Session: undefined;
   Reflection: undefined;
   WeeklyLetter: undefined;
+  Known: undefined;
   OnboardingWelcome: undefined;
   OnboardingName: undefined;
   OnboardingLifeSeason: undefined;

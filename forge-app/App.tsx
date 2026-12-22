@@ -21,6 +21,7 @@ import CommitmentScreen from "./src/screens/CommitmentScreen";
 import SessionScreen from "./src/screens/SessionScreen";
 import ReflectionScreen from "./src/screens/ReflectionScreen";
 import WeeklyLetterScreen from "./src/screens/WeeklyLetterScreen";
+import KnownScreen from "./src/screens/KnownScreen";
 
 import OnboardingWelcome from "./src/screens/onboarding/OnboardingWelcome";
 import OnboardingName from "./src/screens/onboarding/OnboardingName";
@@ -107,6 +108,7 @@ export default function App() {
             <Stack.Screen name="Session" component={SessionScreen} />
             <Stack.Screen name="Reflection" component={ReflectionScreen} />
             <Stack.Screen name="WeeklyLetter" component={WeeklyLetterScreen} />
+            <Stack.Screen name="Known" component={KnownScreen} />
           </Stack.Navigator>
           </NavigationContainer>
           {devPanelEnabled && (

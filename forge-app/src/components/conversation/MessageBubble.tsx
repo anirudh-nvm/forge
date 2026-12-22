@@ -4,11 +4,15 @@ import { Colors } from "../../constants/colors";
 import { FontFamily, Typography } from "../../constants/typography";
 import FadeInView from "../ui/FadeInView";
 import type { Attachment } from "../../media/Attachments";
+import type { MemoryNotice } from "../../mentor/MemoryNotice";
 
 export type ChatMessage = {
+  id?: string;
   role: "user" | "forge";
   text: string;
   attachments?: Attachment[];
+  /** What Forge remembered, or wants to, from this exchange. */
+  notice?: MemoryNotice;
 };
 
 export function AttachmentThumb({ attachment, size }: { attachment: Attachment; size: number }) {
