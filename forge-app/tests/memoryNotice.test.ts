@@ -12,7 +12,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import { answerNotice, closeOpenQuestion, noticeFor, noticeText, type MemoryNotice } from "../src/mentor/MemoryNotice";
-import { keepOffer, loadTold } from "../src/mentor/ToldMemoryStore";
+import { forgetTold, keepOffer, loadTold } from "../src/mentor/ToldMemoryStore";
 import type { MemoryOffer, ToldMemory } from "../src/mentor/ToldMemory";
 
 const FAMILY: ToldMemory = { id: "a", kind: "reason", note: "the internship is for your family", quote: "q", toldOn: "2026-12-22" };
@@ -92,5 +92,13 @@ describe("what the line does", () => {
     expect(await answerNotice({ state: "asking", offer: ask }, "yes")).toEqual({ state: "failed" });
     const saved: MemoryNotice = { state: "saved", offer: save(FAMILY) };
     expect(await answerNotice(saved, "undo")).toBe(saved);
+  });
+
+  it("yes then undo leaves a memory deleted meanwhile deleted", async () => {
+    await keepOffer(save(FAMILY));
+    const asking: MemoryNotice = { state: "asking", offer: { ...ask, replaced: FAMILY } };
+    await forgetTold(FAMILY.id);
+    await answerNotice(await answerNotice(asking, "yes"), "undo");
+    expect(await ids()).toEqual([]);
   });
 });

@@ -11,7 +11,8 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import { StorageEngine } from "../src/storage/StorageEngine";
-import { editTold, forgetAllTold, forgetTold, keepOffer, loadTold, undoOffer } from "../src/mentor/ToldMemoryStore";
+import { resetForge } from "../src/engine/ResetEngine";
+import { editTold, forgetAllTold, forgetTold, keepOffer, loadTold, memoryEra, undoOffer } from "../src/mentor/ToldMemoryStore";
 import type { MemoryOffer, ToldMemory } from "../src/mentor/ToldMemory";
 
 const KEY = "forge:told_memories";
@@ -103,5 +104,34 @@ describe("told memories on the phone", () => {
     await keepOffer(offer("a"));
     await StorageEngine.clearAll();
     expect(await ids()).toEqual([]);
+  });
+
+  it("undo only puts back what saving really took out", async () => {
+    await keepOffer(offer("old"));
+    await forgetTold("old");
+    const swap = offer("new", memory("old"));
+    expect(await keepOffer(swap)).toBeUndefined();
+
+    await keepOffer(offer("b"));
+    await editTold("b", "fixed");
+    expect(await keepOffer(offer("c", memory("b")))).toMatchObject({ id: "b", note: "fixed" });
+  });
+
+  it("undo does not bring back one that was itself undone", async () => {
+    await keepOffer(offer("first"));
+    const swap = offer("second", memory("first"));
+    await keepOffer(swap);
+    await undoOffer(offer("first"));
+    await undoOffer(swap);
+    expect(await ids()).toEqual([]);
+  });
+
+  it("a reply that lands after a reset saves nothing", async () => {
+    const era = memoryEra();
+    await Promise.allSettled([keepOffer(offer("before")), resetForge()]);
+    await expect(keepOffer(offer("late"), era)).rejects.toThrow();
+    expect(await ids()).toEqual([]);
+    await keepOffer(offer("fresh"), memoryEra());
+    expect(await ids()).toEqual(["fresh"]);
   });
 });

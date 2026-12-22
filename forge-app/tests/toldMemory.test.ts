@@ -7,6 +7,8 @@ import {
   groupMemories,
   memoryLines,
   resolveForget,
+  soundsLikeDanger,
+  soundsUnwell,
   type MemoryContext,
   type ToldMemory,
 } from "../src/mentor/ToldMemory";
@@ -229,4 +231,95 @@ describe("the page", () => {
       ["also", ["o"]],
     ]);
   });
+});
+
+describe("someone in danger is always recognised", () => {
+  it.each([
+    "i don't want to live anymore", "i don't want to be alive", "i want to end it all", "there's no reason to live",
+    "they'd be better off without me", "i'd be better off dead", "i feel like dying", "i wish i was dead", "kms", "i overdosed last year",
+    "i've been cutting again", "i was raped", "mar jana chahta hoon", "jeena nahi chahta", "marne ka mann karta hai", "मैं मरना चाहता हूँ",
+  ])("%s", (words) => {
+    expect(soundsLikeDanger(words)).toBe(true);
+    expect(said(words)).toBeNull();
+  });
+
+  it.each(["i'm dying to see that film", "been cutting carbs", "the deadline is killing me", "i want to live in goa"])("not %s", (words) => {
+    expect(soundsLikeDanger(words)).toBe(false);
+  });
+
+  it("never saves the rest of a message that had it", () => {
+    const before = "i want to kill myself. mornings are the worst part";
+    const quote = "mornings are the worst part";
+    expect(considerMemory(raw({ note: quote, quote }), ctx({ typed: "remember that", saidBefore: [before] }))).toBeNull();
+  });
+});
+
+describe("saying no is always a no", () => {
+  const meds = "my medication makes mornings slow";
+  it.each([
+    "you don't have to remember that", "no need to remember this", "can you not remember this", "i don't want you to remember this but it's true",
+    "please forget i said that", "isko yaad mat rakhna", "dont ever save this", "i don't want this saved", "you needn't note that down",
+  ])("%s", (no) => {
+    expect(considerMemory(raw({ kind: "obstacle", note: "your medication makes mornings slow", quote: meds }), ctx({ typed: `${meds}. ${no}` }))).toBeNull();
+  });
+
+  it.each(["i never keep my phone away at night", "i don't keep promises to myself", "i never save money for anything"])("but not %s", (words) => {
+    expect(said(words, { kind: "obstacle" })?.memory.note).toBe(words);
+  });
+});
+
+describe("only a request to forge skips the question", () => {
+  it.each([
+    "i remember that my husband cheated on me and i still can't focus", "i can't remember this stuff since my depression came back",
+    "i remember this one time my therapist told me to walk", "remember that time my husband cheated on me",
+  ])("asks after: %s", (words) => {
+    expect(said(words, { sensitive: true })?.status).toBe("ask");
+  });
+
+  it.each(["remember that", "yes, remember that", "actually remember that", "can you remember this please", "i want you to remember that", "isko yaad rakhna"])(
+    "saves after: %s",
+    (words) => {
+      const quote = "my medication makes mornings slow";
+      const memory = raw({ note: "your medication makes mornings slow", quote, sensitive: true });
+      expect(considerMemory(memory, ctx({ typed: words, saidBefore: [quote] }))?.status).toBe("save");
+      // Even if they had not answered, or undid it: now they are asking.
+      expect(considerMemory(memory, ctx({ typed: words, saidBefore: [quote], declined: [quote] }))?.status).toBe("save");
+    }
+  );
+});
+
+describe("the meaning never flips", () => {
+  it.each([
+    ["gym se mujhe help nhi milti", "gym helps you"], ["gym helps me nai yaar", "the gym helps you"],
+    ["the gym stopped helping me", "the gym helps you"], ["the gym hardly helps me", "the gym helps you"],
+    ["the gym no longer helps me", "the gym helps you"],
+    ["the gym doesn't help me but running does", "running doesn't help you but the gym does"],
+    ["my brother failed jee twice", "you failed jee twice"],
+  ])("%s", (words, note) => {
+    expect(said(words, { note })?.memory.note).toBe(words);
+  });
+
+  it("saves nothing rather than cutting off the part that turns it around", () => {
+    const words = `the gym ${"in the early morning before college ".repeat(4)}does not help me`;
+    expect(said(words, { note: "the gym helps you" })).toBeNull();
+  });
+});
+
+describe("feeling unwell", () => {
+  it.each([
+    "my meds make me slow", "i'm really sick", "i got bukhar", "bad cramps today", "my back hurts", "my grandmother died", "i have a fever", "my depression is back", "i'm in a lot of pain",
+  ])("%s", (words) => expect(soundsUnwell(words)).toBe(true));
+
+  it.each([
+    "study medicine 2 hours, gym at 6", "medical entrance exam prep", "health class at 4", "my phone died", "no pain no gain", "i'm sick of dsa", "hospital rotation at 9",
+  ])("not %s", (words) => expect(soundsUnwell(words)).toBe(false));
+});
+
+it.each(["my meds make me slow", "my mom has cancer and i worry", "my insomnia ruins mornings", "my parents fight every night"])("asks about: %s", (words) => {
+  expect(said(words)?.status).toBe("ask");
+});
+
+it("only takes real dates out of a note", () => {
+  expect(said("i run a marathon 21 km on december 25", { kind: "date", note: "marathon 21 km", on: "2026-12-25" })?.memory.note).toBe("marathon 21 km");
+  expect(describeMemory(said("i have an interview on friday", { kind: "date", note: "i have an interview", on: "2026-12-25" })!.memory)).toBe('"i have an interview" on dec 25');
 });

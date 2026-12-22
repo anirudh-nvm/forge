@@ -41,7 +41,7 @@ const PAST_ACT = /\byou(?:'ve| have| had)?(?: \w+ly| also| already| just)? (?:ke
 /** Repeating what they said: up to the end of that thought, every word needs to be theirs. */
 const THEIR_WORDS = /\byou(?:'ve| have)?(?: also| already| just| once)? (?:said|told me|mentioned|promised)\b(.*?)(?:[,;:.!?]|$)/;
 /** Words that can join someone's facts without changing them. */
-const JOINING = new Set("matter matters important because reason care want wants wanted need needs about thing things something would could will can like".split(" "));
+const JOINING = new Set("you'd you're you'll you've it's that's hit go going doing get getting start starting put make head matter matters important because reason care want wants wanted need needs about thing things something would could will can like".split(" "));
 
 /** Being thankful they spoke up is not a claim about their past. */
 const THANKS = /\b(?:glad|grateful|thank you|thanks|means a lot)(?: that| for)? you(?:'ve)? (?:told|said|shared|telling|saying)\b/g;
@@ -111,8 +111,9 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
   const told = input.memories.map((m) => `${describeMemory(m)}. ${m.quote}`);
   const said = input.history.filter((m) => m.role === "user").map((m) => m.text);
   // Someone in danger gets every word of care; there is no history to argue about.
-  const inDanger = soundsLikeDanger(`${input.text}\n${heard}`);
-  const unwell = soundsUnwell([input.text, heard, ...input.history.filter((m) => m.role === "user").map((m) => m.text)].join("\n"));
+  const theirs = [input.text, heard, ...said].join("\n");
+  const inDanger = soundsLikeDanger(theirs);
+  const unwell = soundsUnwell(theirs);
   const reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), [...(unwell ? [] : input.evidence), ...told, ...said, input.text, heard, seen, day]);
   if (!text(o.reply) && !day && !heard) return null;
   const forget = resolveForget(o.forget, input.memories);

@@ -1,6 +1,6 @@
 import type { MentorPersonality } from "../../onboarding/OnboardingTypes";
 import type { EnergyLevel } from "../../types/companion";
-import { meansTheLastThing, memoryLines, soundsUnwell, type ToldMemory } from "../../mentor/ToldMemory";
+import { meansTheLastThing, memoryLines, soundsLikeDanger, soundsUnwell, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorChatLine = { role: "user" | "forge"; text: string };
 
@@ -97,13 +97,14 @@ export function buildMentorConversationPrompt(ctx: MentorConversationContext): {
     weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
   });
   const before = meansTheLastThing(ctx.text) ? ctx.history.filter((m) => m.role === "user").pop()?.text : undefined;
-  const unwell = soundsUnwell([ctx.text, ...ctx.history.filter((m) => m.role === "user").map((m) => m.text)].join("\n"));
+  const theirs = [ctx.text, ...ctx.history.filter((m) => m.role === "user").map((m) => m.text)].join("\n");
+  const struggling = soundsUnwell(theirs) || soundsLikeDanger(theirs);
   const sections = [
     `now: ${now}`,
     ctx.name ? `their name: ${ctx.name}` : "",
     ctx.energy ? `energy they reported today: ${ctx.energy}` : "",
-    unwell
-      ? "evidence: left out on purpose, because they may be unwell or grieving. Do not mention what they kept or missed."
+    struggling
+      ? "evidence: left out on purpose, because they may be unwell or going through something hard. Do not mention what they kept or missed."
       : `evidence:\n${ctx.evidence.length > 0 ? ctx.evidence.map((e) => `- ${e}`).join("\n") : "- none yet. you are still getting to know them."}`,
     `what they have told you before:\n${ctx.memories.length > 0 ? memoryLines(ctx.memories).join("\n") : "- nothing yet."}`,
     ctx.history.length > 0

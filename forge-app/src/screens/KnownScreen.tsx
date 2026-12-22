@@ -56,7 +56,7 @@ export default function KnownScreen() {
 
   const remove = (m: ToldMemory) => attempt(() => forgetTold(m.id), () => setDeleted((prev) => [...prev, m.id]));
   const restore = (m: ToldMemory) =>
-    attempt(() => keepOffer({ status: "save", memory: m }), () => setDeleted((prev) => prev.filter((id) => id !== m.id)));
+    attempt(async () => void (await keepOffer({ status: "save", memory: m })), () => setDeleted((prev) => prev.filter((id) => id !== m.id)));
   const saveEdit = async () => {
     if (!editing) return;
     await attempt(() => editTold(editing.id, editing.text), () => setEditing(null));

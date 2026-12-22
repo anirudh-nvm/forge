@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useConversation } from "../ai/ConversationProvider";
 import type { MentorTurnResult } from "../ai/services/MentorConversationService";
 import type { MediaPart } from "../ai/types/AIResponse";
@@ -15,7 +15,7 @@ import {
 import { loadMentorEvidence } from "../mentor/MentorEvidence";
 import { answerNotice, closeOpenQuestion, noticeFor, type MemoryNotice, type NoticeAction } from "../mentor/MemoryNotice";
 import type { ToldMemory } from "../mentor/ToldMemory";
-import { loadTold } from "../mentor/ToldMemoryStore";
+import { loadTold, memoryEra } from "../mentor/ToldMemoryStore";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import type { EnergyLevel } from "../types/companion";
 
@@ -46,6 +46,13 @@ export function useMentorChat() {
   const nextId = useRef(0);
   const declined = useRef<string[]>([]);
   const answered = useRef(new Set<string>());
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const withId = useCallback((m: ChatMessage): ChatMessage => ({ ...m, id: m.id ?? `message_${nextId.current++}` }), []);
   const say = useCallback(
@@ -87,6 +94,7 @@ export function useMentorChat() {
       return "given back" as const;
     };
 
+    const era = memoryEra();
     setThinking(true);
     try {
       let result: MentorTurnResult;
@@ -123,7 +131,8 @@ export function useMentorChat() {
 
       const { heard, reply, day: understood } = result.turn;
       attachments.forEach(discardVoiceNote);
-      const notice = await noticeFor(result.turn);
+      // Nothing is remembered that they can't see being remembered.
+      const notice = here.current ? await noticeFor(result.turn, era) : undefined;
       const answer = withId({ role: "forge", text: reply, notice });
       setMessages((prev) => [
         ...prev.map((m) => (m.id === mine.id ? { ...m, text: [typed, heard].filter(Boolean).join("\n") } : m)),

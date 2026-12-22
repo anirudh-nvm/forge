@@ -48,8 +48,25 @@ const MIN_QUOTE_WORDS = 3;
 
 const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[’‘`]/g, "'");
 
-const REFUSAL = /\b(?:don'?t|do not|never)\s+(?:remember|save|keep|store)\b/;
-const REMEMBER = /\bremember (?:that|this)\b|\bdon'?t forget\b/;
+const KEEP = "(?:remember|save|keep|store|note|record|memori[sz]e|write down|hold on to)";
+const IT = "(?:that|this|it|isko|ise)";
+/** "you don't have to remember that". Not "i never keep my phone away". */
+const REFUSAL = new RegExp(
+  [
+    `(?<!\\bi )\\b(?:don'?t|do not|never|not|no need|needn'?t)(?:\\s+(?:have|need|want|you|to|ever|even|bother|please|try|go|and|actually))*\\s+${KEEP}\\b(?:\\s+[\\w']+){0,2}?\\s+${IT}\\b`,
+    `\\bi (?:don'?t|do not|never|wouldn'?t) (?:want|need|like)(?:\\s+(?:you|forge|to|ever|even))*\\s+${KEEP}\\b(?:\\s+[\\w']+){0,2}?\\s+${IT}\\b`,
+    `\\b(?:don'?t|do not|never) want (?:any of )?${IT} (?:to be )?(?:remembered|saved|kept|stored|noted|recorded)\\b`,
+    `(?<!\\b(?:don'?t|not|never) )\\bforget (?:${IT}\\b|(?:that |what )?i (?:just |ever )?(?:said|told|mentioned))`,
+    "\\b(?:yaad|save|remember|note|store) (?:mat|na|nahi|nhi)\\b",
+    "याद मत",
+  ].join("|")
+);
+/** Asking Forge to remember, at the start of a thought. Not "i remember that...". */
+const REMEMBER = new RegExp(
+  "(?:^|[.,!?;:\\n])\\s*(?:(?:and|also|so|but|please|pls|plz|yes|yeah|yep|ok|okay|actually|no|wait|forge|hey|just|(?:can|could|will|would) you|i (?:want|need) you to|isko|ise|ye|yeh)[\\s,]+)*" +
+    `(?:remember (?:that|this)\\b(?! (?:time|day|one|night|guy|girl|week)\\b)|don'?t forget\\b|yaad rakh\\w*)` +
+    "|\\b(?:and|so) (?:please )?remember (?:that|this)\\s*(?:$|[.!?])"
+);
 
 /** Only "remember that", with nothing said about what: they mean what they said before. */
 export function meansTheLastThing(text: string): boolean {
@@ -57,20 +74,41 @@ export function meansTheLastThing(text: string): boolean {
   return REMEMBER.test(said) && !REFUSAL.test(said) && wordsOf(said).every((w) => /^(?:please|pls|can|could|you|forge|remember|that|this|ok|okay|yes|and|also|don'?t|forget|for|me)$/.test(w));
 }
 
-/** Never kept and never asked about. */
-const DANGER =
-  /\bsuicid|\bself.?harm|\b(?:kill|hurt|harm|cut)(?:ing)? my ?self\b|\bend(?:ing)? my life\b|\b(?:want|wanna|wanted) (?:to )?die\b|\babus(?:e|ed|es|ing|ive)\b|\b(?:hits?|beats?) me\b|\bmarna chaht[aie]\b|\bkhud ?ko nuksa+n\b/;
+/** Never kept and never asked about. Missing one is worse than seeing one that isn't there. */
+const DANGER = new RegExp(
+  [
+    "\\bsuicid|\\bself.?harm|\\b(?:kill|hurt|harm|cut)(?:ing)? my ?self\\b|\\b(?:end|ending|take|taking) my (?:own )?life\\b|\\bend(?:ing)? it all\\b",
+    "\\b(?:want|wanna|wanted|wish|ready|going) (?:to )?(?:die|disappear)\\b|\\bwish i (?:was|were) (?:dead|never born)\\b|\\bfe(?:el|els|lt) like (?:dying|ending it|killing)\\b",
+    "\\b(?:don'?t|do not|didn'?t|dont even) (?:even )?(?:want to|wanna) (?:live|be alive|be here|exist|wake up)\\b|\\bno (?:reason|point) (?:to|in|of) (?:live|living|being alive)\\b",
+    "\\bbetter off (?:dead|without me)\\b|\\bkms\\b|\\boverdos\\w*|\\bcutting again\\b",
+    "\\babus(?:e|ed|es|ing|ive)\\b|\\b(?:hits?|beats?) me\\b|\\brap(?:e|ed|ist)\\b|\\bmolest\\w*|\\bsexually assault\\w*",
+    "\\bmar ?na chah\\w*|\\bmar ja(?:na|u|un|unga|ungi|oon|aun)\\b|\\b(?:jeena|jina|jeene|jine)(?: (?:ka|ki|hi))?(?: (?:mann|man|iccha))? (?:nahi|nahin|nhi|nai)\\b|\\bmarne (?:ka|ki) (?:mann|man|iccha)\\b|\\bkhud ?ko nuksa+n\\b|\\bkhud ?ku?shi\\b|\\ba+tma ?hat?ya\\b",
+    "मरना चाह|मर जा|मरने का मन|जीना नहीं|आत्महत्या|खुदकुशी|ख़ुदकुशी",
+  ].join("|")
+);
 
 export const soundsLikeDanger = (text: string) => DANGER.test(plain(text));
 
-const HEALTH =
-  "health|medic(?:al|ation|ations|ine|ines)|pills?|therap(?:y|ist)|(?:my|a) (?:doctor|psychiatrist)(?= (?:said|says|told|gave))|hospital|diagnos\\w*|depress\\w*|anxi\\w*|adhd|panic attacks?|illness|disease|disorder|surgery|pregnan\\w*|addict\\w*|alcohol\\w*|bimar\\w*|dawai";
+const RELATIVE =
+  "brother|sister|mom|mum|mother|dad|father|friend|cousin|roommate|uncle|aunt|wife|husband|girlfriend|boyfriend|partner|son|daughter|grand(?:mother|father|ma|pa)|nana|nani|dada|dadi|mummy|papa|bhai|behen|didi|dost";
+/** Said about themselves or someone they lost, not a subject they study. */
 const UNWELL = new RegExp(
-  `\\b(?:${HEALTH}|sick|unwell|fever|flu|migraines?|headache|injur\\w*|pain|painful|hurts|aching|grief|grieving|funeral|passed away|died|bimaar|dard)\\b`
+  "\\b(?:" +
+    [
+      "my (?:meds|medications?|medicines?|pills?|therap(?:y|ist)|illness|surgery|depression|anxiety|adhd|periods?|injury|health|mental health)",
+      "medications?|meds|headaches?|migraines?|fever|bukhar|cramps|panic attacks?|insomnia|passed away|funeral|grief|grieving|bimaa?r\\w*|tabiyat|(?:sir|pet|kamar) ?dard",
+      "(?:i'?m|i am|feel|feeling|felt|been|got|getting|fell)(?: (?:so|really|very|too|a bit|pretty|still))? (?:sick(?! of)|unwell|ill|injured|depressed|anxious)",
+      "(?:back|head|knee|stomach|leg|shoulder|chest|neck|body|throat|tooth)(?: \\w+)? (?:hurts?|hurting|aches?|aching|pain)",
+      "in (?:so much |a lot of |constant )?pain",
+      `my (?:${RELATIVE}|dog|cat)(?: just| has)? died`,
+    ].join("|") +
+    ")\\b"
 );
 /** Not a moment for their record of missed promises. */
 export const soundsUnwell = (text: string) => UNWELL.test(plain(text));
 
+const HEALTH =
+  "health|medic(?:al|ation|ations|ine|ines)|meds|pills?|therap(?:y|ist)|(?:my|a) (?:doctor|psychiatrist)(?= (?:said|says|told|gave))|hospital|diagnos\\w*|depress\\w*|anxi\\w*|adhd|ocd|ptsd|bipolar|insomnia|cancer|panic attacks?|illness|disease|disorder|surgery|pregnan\\w*|addict\\w*|alcohol\\w*|bimar\\w*|dawai";
 /** Ask first. A backstop: the AI also flags what it finds sensitive. */
 const SENSITIVE = new RegExp(
   [
@@ -79,7 +117,7 @@ const SENSITIVE = new RegExp(
     // money
     "debts?|loans?|bankrupt\\w*|can'?t afford|money (?:trouble|problems?)|karz\\w*",
     // relationships and family conflict
-    "divorc\\w*|break ?up|broke up|(?:boy|girl)friend|husband|wife|cheated|(?:fight|fights|fighting|argue|argues|arguing) with",
+    "divorc\\w*|break ?up|broke up|(?:boy|girl)friend|husband|wife|cheated|(?:fight|fights|fighting|argue|argues|arguing) with|parents (?:\\w+ )?(?:fight|fighting|argue|arguing)",
     // religion, politics, sexuality, law
     "religio\\w*|god|pray\\w*|church|mosque|muslim|hindu|christian|politic\\w*|elections?|gay|lesbian|bisexual|queer|transgender|sexual\\w*|sex|arrest\\w*|police|court|lawsuit",
   ]
@@ -87,8 +125,11 @@ const SENSITIVE = new RegExp(
     .join("|")
 );
 
-const NEGATED = /\b(?:no|not|never|without|cannot|nahi|nahin|mat|(?:do|does|did|is|are|was|were|has|have|had|ca|could|would|should|wo)n'?t)\b/;
-const NEGATION = new RegExp(`^${NEGATED.source}$`);
+const NOT_WORD = "(?:no|not|never|without|cannot|nahi|nahin|nhi|nai|mat|(?:do|does|did|is|are|was|were|has|have|had|ca|could|would|should|wo|ai)n'?t)";
+const NEGATION = new RegExp(`^${NOT_WORD}$`);
+/** Anything that can turn a sentence around. */
+const TURNS = new RegExp(`\\b(?:${NOT_WORD}|na|stopped|hardly|barely|rarely|none|nothing|nobody|neither|nor)\\b|नहीं|मत`, "g");
+const OTHERS = new RegExp(`\\b(?:he|she|they|him|${RELATIVE})\\b`);
 
 const FILLER = new Set(
   ("a an the i me my mine myself we us our you your yours yourself it its this that these those they them their he him his she her " +
@@ -112,7 +153,10 @@ export function stem(word: string): string {
 }
 
 const sameWords = (a: string, b: string) => wordsOf(a).map(stem).join(" ") === wordsOf(b).map(stem).join(" ");
-const negated = (s: string) => NEGATED.test(plain(s));
+const turns = (s: string) => plain(s).match(TURNS)?.length ?? 0;
+/** "you can't focus" for "i can't focus". */
+const withoutSelf = (s: string) => wordsOf(s).filter((w) => !/^(?:i|i'm|im|me|my|mine|you|you're|youre|your|yours|am|are)$/.test(w)).map(stem).join(" ");
+const onlyTurnedToYou = (note: string, sentence: string) => withoutSelf(note) === withoutSelf(sentence);
 const contains = (text: string, quote: string) => ` ${wordsOf(text).join(" ")} `.includes(` ${wordsOf(quote).join(" ")} `);
 
 function isSupported(note: string, sources: string[]): boolean {
@@ -130,7 +174,7 @@ export function trimNote(s: string): string {
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const MONTH = `(?:${MONTHS.join("|")})[a-z]*`;
+const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const DAY_WORDS = new RegExp(
   `\\s*\\b(?:is |was |moved to )?(?:on |by |this |next |coming )*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|today|tonight|${MONTH} \\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}(?:st|nd|rd|th)? (?:of )?${MONTH})\\b`,
   "gi"
@@ -173,19 +217,21 @@ export function considerMemory(raw: unknown, ctx: MemoryContext): MemoryOffer | 
   const now = [ctx.typed, ctx.heard].filter(Boolean);
   const saidNow = plain(now.join("\n"));
   if (REFUSAL.test(saidNow)) return null;
-  if ([saidNow, plain(quote), plain(note)].some((s) => DANGER.test(s))) return null;
+  if ([saidNow, quote, note].some(soundsLikeDanger)) return null;
   const asked = REMEMBER.test(saidNow);
   if (kind === "other" && !asked) return null;
 
   const message = reallySaid(quote, asked ? [...now, ...ctx.saidBefore] : now);
-  if (message === null) return null;
+  if (message === null || soundsLikeDanger(message)) return null;
   const replaced = byPromptId(o.replaces, ctx.saved);
 
   // The short version may not add to, or turn around, what was said.
   const sources = [...now, ...ctx.saidBefore, ctx.direction ?? "", replaced?.note ?? ""];
   const sentence = message.split(/[.!?\n।]+/).find((s) => contains(s, quote))?.trim() ?? message;
   if (note.length > MAX_NOTE || !isSupported(note, sources)) note = quote;
-  if (negated(note) !== negated(sentence)) {
+  const aboutSomeoneElse = OTHERS.test(plain(sentence)) && !OTHERS.test(plain(note));
+  if ((turns(note) + turns(sentence) > 0 && !onlyTurnedToYou(note, sentence)) || aboutSomeoneElse) {
+    // Too long to keep whole, and a shorter version could mean the opposite.
     if (sentence.length > MAX_NOTE) return null;
     note = sentence;
   }
@@ -200,7 +246,8 @@ export function considerMemory(raw: unknown, ctx: MemoryContext): MemoryOffer | 
   if (!note) return null;
 
   if (ctx.saved.some((m) => m.on === on && sameWords(m.note, note))) return null;
-  if (ctx.declined.some((d) => sameWords(d, note) || sameWords(d, quote))) return null;
+  // Forge doesn't offer it again, but they can always ask.
+  if (!asked && ctx.declined.some((d) => sameWords(d, note) || sameWords(d, quote))) return null;
 
   const memory: ToldMemory = { id: ctx.newId, kind, note, quote, toldOn: ctx.today, ...(on ? { on } : {}) };
   const offer = replaced ? { memory, replaced } : { memory };
@@ -216,7 +263,8 @@ export function resolveForget(raw: unknown, saved: ToldMemory[]): ToldMemory | n
 
 export function describeMemory(m: ToldMemory): string {
   // Their exact words go in quotes, or "for me" would sound like Forge's own.
-  const note = !m.edited && sameWords(m.note, m.quote) ? `"${m.note}"` : m.note;
+  const theirVoice = sameWords(m.note, m.quote) || /\b(?:i|i'm|me|my|mine)\b/.test(plain(m.note));
+  const note = !m.edited && theirVoice ? `"${m.note}"` : m.note;
   return m.on ? `${note} on ${shortDate(m.on)}` : note;
 }
 

@@ -39,10 +39,11 @@ export function closeOpenQuestion(n: MemoryNotice): MemoryNotice {
   return n;
 }
 
-async function save(offer: MemoryOffer): Promise<MemoryNotice> {
+async function save(offer: MemoryOffer, since?: number): Promise<MemoryNotice> {
   try {
-    await keepOffer(offer);
-    return { state: "saved", offer };
+    const { replaced: _, ...rest } = offer;
+    const replaced = await keepOffer(offer, since);
+    return { state: "saved", offer: replaced ? { ...rest, replaced } : rest };
   } catch {
     return { state: "failed" };
   }
@@ -52,11 +53,11 @@ async function save(offer: MemoryOffer): Promise<MemoryNotice> {
 export async function noticeFor(turn: {
   remember: MemoryOffer | null;
   forget: ToldMemory | null;
-}): Promise<MemoryNotice | undefined> {
+}, since?: number): Promise<MemoryNotice | undefined> {
   if (turn.forget) return { state: "forget_asking", memory: turn.forget };
   if (!turn.remember) return undefined;
   if (turn.remember.status === "ask") return { state: "asking", offer: turn.remember };
-  return turn.remember.status === "full" ? { state: "full" } : save(turn.remember);
+  return turn.remember.status === "full" ? { state: "full" } : save(turn.remember, since);
 }
 
 /** The user's tap. Comes back unchanged if it could not be done. */

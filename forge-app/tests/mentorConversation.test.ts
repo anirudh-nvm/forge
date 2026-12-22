@@ -238,6 +238,23 @@ describe("what it remembers", () => {
     expect(prompt({ text: "i'll do gym tomorrow, not in the mood", evidence })).toContain("1 of 7");
   });
 
+  it("stays careful for the rest of the chat once someone was in danger", () => {
+    const evidence = ["gym: kept 2 of 7 times in the last four weeks."];
+    const history = [{ role: "user" as const, text: "i don't want to live anymore" }];
+    expect(prompt({ text: "i don't want to live anymore", evidence })).not.toContain("2 of 7");
+    expect(prompt({ text: "yeah", evidence, history })).not.toContain("2 of 7");
+    const care = "you didn't do anything wrong by telling me. you said you don't want to be here, and i believe you.";
+    expect(parseMentorTurn({ reply: care }, turnInput({ text: "yeah", history }))?.reply).toBe(care);
+  });
+
+  it("can hold them to what they said they would do", () => {
+    const history = [{ role: "user" as const, text: "gym at 6pm and dsa for 2 hours" }];
+    for (const reply of ["you said you'd hit the gym at 6pm.", "you said you're doing dsa.", "you told me you'll go to the gym."]) {
+      expect(parseMentorTurn({ reply }, turnInput({ text: "hmm", history }))?.reply).toBe(reply);
+    }
+    expect(parseMentorTurn({ reply: "you said you'd go running." }, turnInput({ text: "hmm", history }))?.reply).not.toContain("running");
+  });
+
   it("leaves care untouched when someone is hurting", () => {
     const care = "i hear how much you're hurting, and i'm really glad you told me. please call someone you trust now.";
     expect(parseMentorTurn({ reply: care }, turnInput({ text: "i want to hurt myself" }))?.reply).toBe(care);
