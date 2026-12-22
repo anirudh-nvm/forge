@@ -85,7 +85,7 @@ const NEGATION = new RegExp(`^${NEGATED.source}$`);
 const FILLER = new Set(
   ("a an the i me my mine myself we us our you your yours yourself it its this that these those they them their he him his she her " +
     "is am are was were be been being have has had do does did can could will would should to of in on at for from with by about as and or but so " +
-    "because when while if then after before im ive id ill youre youve youd youll its thats").split(" ")
+    "help helps helped work works matter matters because when while if then after before im ive id ill youre youve youd youll its thats").split(" ")
 );
 
 const wordsOf = (s: string) => plain(s).match(/[\p{L}\p{M}\p{N}']+/gu)?.map((w) => w.replace(/^'+|'+$/g, "")).filter(Boolean) ?? [];
@@ -94,7 +94,7 @@ export function stem(word: string): string {
   if (NEGATION.test(word)) return "not";
   let w = word.replace(/'s$/, "").replace(/'/g, "");
   for (const suffix of ["ing", "ies", "ied", "es", "ed", "s"]) {
-    if (w.endsWith(suffix) && w.length - suffix.length >= 3) {
+    if (w.endsWith(suffix) && w.length - suffix.length >= (suffix === "ing" ? 2 : 3)) {
       w = w.slice(0, -suffix.length);
       break;
     }
@@ -186,7 +186,7 @@ export function considerMemory(raw: unknown, ctx: MemoryContext): MemoryOffer | 
   if (kind === "date") {
     if (!isRealDate(o.on) || o.on < ctx.today || o.on > addDays(ctx.today, 365)) return null;
     on = o.on;
-    note = oneLine(note.replace(DAY_WORDS, ""));
+    note = oneLine(note.replace(DAY_WORDS, "")).replace(/^my\b/i, "your");
   }
   note = trimNote(note);
   if (!note) return null;
@@ -207,7 +207,9 @@ export function resolveForget(raw: unknown, saved: ToldMemory[]): ToldMemory | n
 }
 
 export function describeMemory(m: ToldMemory): string {
-  return m.on ? `${m.note} on ${shortDate(m.on)}` : m.note;
+  // Their exact words go in quotes, or "for me" would sound like Forge's own.
+  const note = !m.edited && sameWords(m.note, m.quote) ? `"${m.note}"` : m.note;
+  return m.on ? `${note} on ${shortDate(m.on)}` : note;
 }
 
 /** The last day a date is kept, so Forge can still ask how it went. */

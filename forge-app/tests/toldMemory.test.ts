@@ -95,6 +95,16 @@ describe("the short version stays true to what was said", () => {
     }
   });
 
+  it("puts their exact words in quotes, so it never sounds like forge talking about itself", () => {
+    const words = "gym works better for me with arjun";
+    expect(describeMemory(said(words, { kind: "helps", note: "you love arjun's gym" })!.memory)).toBe(`"${words}"`);
+    expect(describeMemory(saved())).toBe("the internship is for your family");
+  });
+
+  it("lets the note say that something helps or matters", () => {
+    expect(said("gym is better with arjun", { kind: "helps", note: "going with arjun helps with gym" }, { typed: "gym is better with arjun", saidBefore: ["i go daily"] })?.memory.note).toBe("going with arjun helps with gym");
+  });
+
   it("accepts words from the saved direction", () => {
     const note = "being interview ready is for your family";
     expect(said("my family", { note }, { direction: "interview ready" })?.memory.note).toBe(note);
@@ -120,7 +130,7 @@ describe("dates", () => {
 
   it("keeps the day out of the note", () => {
     expect(describeMemory(interview("2026-12-25", "your interview is on friday")!.memory)).toBe("your interview on dec 25");
-    expect(describeMemory(interview("2026-12-25", "your big google interview")!.memory)).toBe("my interview on dec 25");
+    expect(describeMemory(interview("2026-12-25", "your big google interview")!.memory)).toBe("your interview on dec 25");
   });
 
   it("replaces an old memory", () => {

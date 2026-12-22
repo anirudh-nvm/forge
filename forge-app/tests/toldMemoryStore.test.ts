@@ -77,7 +77,7 @@ describe("told memories on the phone", () => {
     await editTold("a", "   ");
     expect(await loadTold(TODAY)).toEqual([memory("a")]);
     await editTold("a", "  x  ");
-    expect(await loadTold(TODAY)).toEqual([memory("a", { note: "x", edited: true })]);
+    expect(await loadTold(TODAY)).toEqual([memory("a", { note: "x", quote: "x", edited: true })]);
     await editTold("a", "y".repeat(200));
     expect((await loadTold(TODAY))[0].note).toHaveLength(120);
   });

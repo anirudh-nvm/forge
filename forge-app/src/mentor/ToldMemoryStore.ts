@@ -40,7 +40,7 @@ export async function undoOffer({ memory, replaced }: MemoryOffer): Promise<void
 export async function editTold(id: string, text: string): Promise<void> {
   const note = trimNote(text);
   if (!note) return;
-  await change((list) => list.map((m) => (m.id === id ? { ...m, note, edited: true } : m)));
+  await change((list) => list.map((m) => (m.id === id ? { ...m, note, quote: note, edited: true } : m)));
 }
 
 export async function forgetTold(id: string): Promise<void> {

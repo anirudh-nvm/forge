@@ -35,6 +35,7 @@ describe("what the line says", () => {
     [{ state: "undone", offer: save(FAMILY) }, "forgotten.", []],
     [{ state: "declined", offer: ask }, null, []],
     [{ state: "forget_asking", memory: FAMILY }, 'forget "the internship is for your family"?', ["yes", "no"]],
+    [{ state: "forget_asking", memory: { ...FAMILY, note: "my own words", quote: "my own words" } }, 'forget "my own words"?', ["yes", "no"]],
     [{ state: "forgotten", memory: FAMILY }, "forgotten.", []],
     [{ state: "kept", memory: FAMILY }, null, []],
     [{ state: "full" }, "my memory is full. tap to make room.", []],

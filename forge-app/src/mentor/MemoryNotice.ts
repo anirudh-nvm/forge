@@ -18,7 +18,7 @@ export function noticeText(n: MemoryNotice): { text: string; actions: NoticeActi
     case "asking":
       return { text: `want me to remember this? ${describeMemory(n.offer.memory)}`, actions: ["yes", "no"] };
     case "forget_asking":
-      return { text: `forget "${describeMemory(n.memory)}"?`, actions: ["yes", "no"] };
+      return { text: `forget "${describeMemory(n.memory).replace(/"/g, "")}"?`, actions: ["yes", "no"] };
     case "undone":
     case "forgotten":
       return { text: "forgotten.", actions: [] };
