@@ -19,8 +19,10 @@ These rules are non-negotiable. They define what AI may and may never do in Forg
 - ❌ **Modify identity** — Life Directions, Goals, Projects are user-owned
 - ❌ **Change experiments** — experiments are proposed, user chooses
 - ❌ **Adapt automatically** — every adaptation requires explicit user approval
-- ❌ **Move commitments** — AdjustmentEngine is the only way
-- ❌ **Override deterministic systems** — Scheduler, Validator, Trust, Memory, Patterns are AI-free
+- ❌ **Move commitments** — AI may suggest a change; `PlaceChanges` decides the times, and only the user's tap on "update today" applies it
+- ❌ **Override deterministic systems** — Scheduler, Validator, Trust, Patterns are AI-free
+- ❌ **Decide what is remembered** — AI may suggest a memory; the app saves only what the user really said, shows it, and lets them undo it
+- ❌ **Delete a memory** — only the user's tap does that
 - ❌ **Silently change plans** — every change requires user action
 - ❌ **Invent commitments** — only extract what user expressed
 - ❌ **Infer attendance** — never assume user attended/missed without explicit outcome

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { TodayPlan, Session, SessionOutcome, TrustScore } from "../types/todayPlan";
 import type { MissReason } from "../types/commitment";
 import type { Adjustment } from "../engine/AdjustmentEngine";
@@ -9,10 +9,6 @@ import type { GitHubData } from "../engine/GitHubEngine";
 import { adjustPlan as runAdjustment } from "../engine/AdjustmentEngine";
 import { useConversation } from "../ai/ConversationProvider";
 import { createForgeAI, type ForgeAIServices } from "../ai/services";
-import { createAwareness, type Awareness } from "../ai/AwarenessEngine";
-import { createEmptyPatternMemory } from "../ai/PatternLearner";
-import { createEmptyConversationMemory } from "../ai/ConversationMemory";
-import { explainChanges, formatChangeExplanation } from "../ai/ChangeExplainer";
 import { updateTrustScore } from "../engine/TrustEngine";
 import * as MemoryEngine from "../memory/MemoryEngine";
 import * as BeliefsEngine from "../memory/BeliefsEngine";
@@ -34,8 +30,10 @@ import {
 } from "../engine/LifecycleEngine";
 import { generateMorningSentence } from "../engine/Summarizer";
 import { promoteToActive } from "../engine/PlanStatusEngine";
-import { loadTimeline, recordStarted, recordCompleted, recordSkipped } from "../engine/TimelineEngine";
+import { loadTimeline, recordChange, recordStarted, recordCompleted, recordSkipped } from "../engine/TimelineEngine";
 import { StorageEngine } from "../storage/StorageEngine";
+import { activeSessionId, confirmChanges, letGo, sessionAfter } from "../day/ApplyChanges";
+import type { DayChange, Placed } from "../day/PlaceChanges";
 import { applyMoreTime, moreTimeMessage, planMoreTime } from "../day/MoreTime";
 import { addDays, DAY_START_HOUR, forgeDate, setStartedEarly } from "../day/ForgeDay";
 import { dayMinutesNow } from "../utils/timeUtils";
@@ -96,7 +94,8 @@ type ForgeContextType = ForgeState & {
   /** Late at night: close the day that's ending and start the next one now. */
   startNextDayEarly: () => Promise<void>;
   adjustPlan: (adjustment: Adjustment) => void;
-  adjustFromText: (text: string) => Promise<AdjustFromTextResult>;
+  /** Saves changes agreed in the chat, unless the day has moved on: then it returns the new card. */
+  applyChanges: (changes: DayChange[], shown: Placed) => Promise<{ ok: true } | { ok: false; placed: Placed }>;
   approvePlan: () => void;
   startSession: (commitmentId: string) => void;
   initializeDay: () => Promise<void>;
@@ -104,14 +103,6 @@ type ForgeContextType = ForgeState & {
   syncCalendar: () => Promise<void>;
   syncHealth: () => Promise<void>;
   syncGitHub: (username: string, token?: string) => Promise<void>;
-};
-
-export type AdjustFromTextResult = {
-  explanation: string;
-  applied: boolean;
-  aiUsed: boolean;
-  plan?: TodayPlan;
-  learningPrompts?: { patternId: string; message: string; options: { label: string; value: string }[] }[];
 };
 
 const ForgeContext = createContext<ForgeContextType | null>(null);
@@ -184,9 +175,6 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     ai.client.warmup();
   }, []);
-  const [awareness, setAwareness] = useState<Awareness>(() =>
-    createAwareness(createEmptyPatternMemory(), createEmptyConversationMemory())
-  );
 
   useEffect(() => {
     (async () => {
@@ -229,17 +217,6 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
             setCurrentSession(lifecycleState.activeSession);
           }
         }
-
-        const [patternMemory, conversationMemory] = await Promise.all([
-          StorageEngine.loadPatternMemory(),
-          StorageEngine.loadConversationMemory(),
-        ]);
-        setAwareness(
-          createAwareness(
-            patternMemory ?? createEmptyPatternMemory(),
-            conversationMemory ?? createEmptyConversationMemory()
-          )
-        );
 
         await withTimeout(loadTimeline(), 3000, undefined);
 
@@ -326,16 +303,6 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     StorageEngine.saveCurrentSession(currentSession).catch(() => {});
   }, [currentSession]);
-
-  useEffect(() => {
-    const store = awareness.store;
-    if (store.patternMemory.patterns.length > 0 || store.patternMemory.observations.length > 0) {
-      StorageEngine.savePatternMemory(store.patternMemory).catch(() => {});
-    }
-    if (store.conversationMemory.turns.length > 0) {
-      StorageEngine.saveConversationMemory(store.conversationMemory).catch(() => {});
-    }
-  }, [awareness]);
 
   const toggleCommitment = useCallback((id: string) => {
     setCompletedCommitments((prev) =>
@@ -478,68 +445,58 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     setMorningSentence("");
   }, [todayPlan, trustScore, userName, lifeDirection, priorities]);
 
+  // The tap must see the latest day, not the one from when the card was drawn.
+  const latest = useRef({ plan: todayPlan, session: currentSession });
+  useEffect(() => {
+    latest.current = { plan: todayPlan, session: currentSession };
+  }, [todayPlan, currentSession]);
+
+  const applyChanges = useCallback(async (changes: DayChange[], shown: Placed) => {
+    const { plan: before, session } = latest.current;
+    if (!before) return { ok: false as const, placed: { ...shown, rows: [], because: "", question: null, left: [] } };
+    const now = new Date();
+    const result = confirmChanges(before, shown, changes, dayMinutesNow(now), activeSessionId(session, now));
+    if (!result.ok) return result;
+
+    const { plan } = result;
+    const nextSession = sessionAfter(session, plan);
+    latest.current = { plan, session: nextSession };
+    setTodayPlan(plan);
+    if (nextSession !== session) setCurrentSession(nextSession);
+
+    // Picked up again after being let go.
+    const open = new Set(plan.commitments.filter((c) => !c.completed).map((c) => c.id));
+    setCompletedCommitments((prev) => (prev.some((id) => open.has(id)) ? prev.filter((id) => !open.has(id)) : prev));
+    const gone = letGo(before, plan);
+    if (gone.length > 0) {
+      setTrustScore((score) => gone.reduce((sum, g) => updateTrustScore(sum, g.commitment.id, g.outcome, g.commitment.locked), score));
+      setCompletedCommitments((prev) => [...new Set([...prev, ...gone.map((g) => g.commitment.id)])]);
+      for (const { commitment, outcome } of gone) {
+        recordSkipped(commitment.id, commitment.title);
+        await MemoryEngine.recordOutcome({
+          title: commitment.title,
+          plannedDate: forgeDate(now),
+          plannedStart: commitment.startTime,
+          plannedEnd: commitment.endTime,
+          outcome,
+        }).catch(() => {});
+      }
+      BeliefsEngine.buildBeliefsFromMemory().catch(() => {});
+    }
+    for (const row of shown.rows) {
+      if (row.kind !== "let_go") recordChange(row);
+    }
+    const NE = await tryImportNative(() => import("../engine/NotificationEngine"));
+    if (NE) await NE.schedulePlanReminders(plan.commitments).catch(() => {});
+    return { ok: true as const };
+  }, []);
+
   const adjustPlan = useCallback((adjustment: Adjustment) => {
     if (!todayPlan) return;
 
     const { plan: newPlan } = runAdjustment(todayPlan, adjustment);
     setTodayPlan(newPlan);
   }, [todayPlan]);
-
-  const adjustFromText = useCallback(
-    async (text: string): Promise<AdjustFromTextResult> => {
-      if (!todayPlan) return { explanation: "no plan yet.", applied: false, aiUsed: false };
-
-      const before = todayPlan;
-
-      const { resolveReference } = await import("../ai/ReferenceResolver");
-      const { resolved } = resolveReference(text, before, awareness.store.conversationMemory, new Date());
-
-      const aiResult = await ai.intent.understand(resolved, before);
-      const aiApplied =
-        aiResult.apply?.plan &&
-        aiResult.apply.changes.length > 0;
-
-      if (aiApplied && aiResult.apply) {
-        const after = aiResult.apply.plan;
-        const planChanged = before.commitments.some((c, i) => {
-          const a = after.commitments.find((x) => x.id === c.id);
-          return !a || a.startTime !== c.startTime || a.endTime !== c.endTime;
-        }) || before.commitments.length !== after.commitments.length;
-
-        let explanation: string;
-        if (planChanged) {
-          explanation = formatChangeExplanation(explainChanges(before, after));
-        } else {
-          const rejections = aiResult.apply.changes
-            .filter((c) => c.detail.includes("can't"))
-            .map((c) => `${c.title}: ${c.detail}`);
-          explanation = rejections.length > 0
-            ? rejections.join("\n")
-            : "nothing changed.";
-        }
-
-        if (aiResult.failure && !planChanged) {
-          explanation = `${aiResult.failure.userMessage}\n${explanation}`;
-        }
-
-        if (planChanged) {
-          setTodayPlan(after);
-          awareness.learn(before, after);
-          awareness.addTurn(text, before);
-          const NE = await tryImportNative(() => import("../engine/NotificationEngine"));
-          if (NE) await NE.schedulePlanReminders(after.commitments);
-        }
-
-        const learningPrompts = awareness.getLearningPrompts();
-
-        return { explanation, applied: planChanged, aiUsed: aiResult.source === "ai", plan: after, learningPrompts };
-      }
-
-      const explanation = formatChangeExplanation(explainChanges(before, before));
-      return { explanation, applied: false, aiUsed: aiResult.source === "ai" };
-    },
-    [todayPlan, ai, awareness]
-  );
 
   const approvePlan = useCallback(() => {
     if (!todayPlan) return;
@@ -697,7 +654,7 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
         setLifeDirection,
         generateTodayPlan,
         adjustPlan,
-        adjustFromText,
+        applyChanges,
         approvePlan,
         startSession,
         initializeDay,

@@ -6,7 +6,7 @@
  * split sessions are one promise, and meals aren't promises.
  */
 import type { Commitment } from "../types/commitment";
-import { displayTitle } from "../types/commitment";
+import { displayTitle, isKept } from "../types/commitment";
 
 const SESSION_SUFFIX = / \(session \d+\/\d+\)$/;
 const NOT_A_PROMISE = new Set(["breakfast", "lunch", "dinner", "sleep", "wake up", "break"]);
@@ -14,7 +14,8 @@ const NOT_A_PROMISE = new Set(["breakfast", "lunch", "dinner", "sleep", "wake up
 export function protectedNames(commitments: Commitment[]): string[] {
   const seen = new Set<string>();
   const names: string[] = [];
-  const ordered = [...commitments].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
+  const stillOn = commitments.filter((c) => !c.completed || isKept(c));
+  const ordered = stillOn.sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
   for (const c of ordered) {
     const name = displayTitle(c).replace(SESSION_SUFFIX, "").toLowerCase();
     const canonical = c.title.replace(SESSION_SUFFIX, "").toLowerCase();

@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { narratePlan } from "../src/brain/PlanNarrator";
-import { buildAdjustmentSuggestions } from "../src/engine/AdjustmentSuggestions";
 import type { TodayPlan } from "../src/types/todayPlan";
 import type { Commitment, PlacementReason } from "../src/types/commitment";
 
@@ -179,98 +178,6 @@ describe("Personality - Forge Feels Alive (Sprint 2)", () => {
     });
   });
 
-  describe("AdjustmentSuggestions - Conversational Suggestions", () => {
-    it("generates suggestions for fixed events", () => {
-      const plan = makePlan({
-        commitments: [
-          makeCommitment({
-            title: "College",
-            locked: true,
-          }),
-        ],
-      });
-
-      const suggestions = buildAdjustmentSuggestions(plan);
-      expect(suggestions.length).toBeGreaterThan(0);
-      // Should have at least one suggestion about the fixed event
-      const collegeSuggestion = suggestions.find(s =>
-        s.message.toLowerCase().includes("college")
-      );
-      expect(collegeSuggestion).toBeTruthy();
-    });
-
-    it("generates suggestions for flexible tasks", () => {
-      const plan = makePlan({
-        commitments: [
-          makeCommitment({
-            title: "Gym",
-            locked: false,
-          }),
-          makeCommitment({
-            title: "Study",
-            locked: false,
-          }),
-        ],
-      });
-
-      const suggestions = buildAdjustmentSuggestions(plan);
-      expect(suggestions.length).toBeGreaterThan(0);
-      // Should have move/cancel suggestions
-      const moveSuggestion = suggestions.find(s =>
-        s.message.toLowerCase().includes("move")
-      );
-      expect(moveSuggestion).toBeTruthy();
-    });
-
-    it("includes tired/energy suggestion", () => {
-      const plan = makePlan({
-        commitments: [
-          makeCommitment({ title: "Task", locked: false }),
-        ],
-      });
-
-      const suggestions = buildAdjustmentSuggestions(plan);
-      const tiredSuggestion = suggestions.find(s =>
-        s.message.toLowerCase().includes("tired") ||
-        s.message.toLowerCase().includes("energy")
-      );
-      expect(tiredSuggestion).toBeTruthy();
-    });
-
-    it("includes add new task suggestion", () => {
-      const plan = makePlan({
-        commitments: [
-          makeCommitment({ title: "Task", locked: false }),
-        ],
-      });
-
-      const suggestions = buildAdjustmentSuggestions(plan);
-      const addSuggestion = suggestions.find(s =>
-        s.message.toLowerCase().includes("add")
-      );
-      expect(addSuggestion).toBeTruthy();
-    });
-
-    it("deduplicates suggestions", () => {
-      const plan = makePlan({
-        commitments: [
-          makeCommitment({ title: "Gym", locked: false }),
-        ],
-      });
-
-      const suggestions = buildAdjustmentSuggestions(plan);
-      const labels = suggestions.map(s => s.label);
-      const uniqueLabels = [...new Set(labels)];
-      expect(labels.length).toBe(uniqueLabels.length);
-    });
-
-    it("returns empty for empty plan", () => {
-      const plan = makePlan({ commitments: [] });
-      const suggestions = buildAdjustmentSuggestions(plan);
-      expect(suggestions).toHaveLength(0);
-    });
-  });
-
   describe("CommitmentRow - Inline Explanations", () => {
     it("has placement reasons that map to subtitles", () => {
       const reasons: PlacementReason[] = [
@@ -347,22 +254,6 @@ describe("Personality - Forge Feels Alive (Sprint 2)", () => {
         // Exception: some headlines start with the commitment title which may be capitalized
         expect(result.headline).toBeTruthy();
         expect(result.headline.length).toBeGreaterThan(5);
-      });
-    });
-
-    it("adjustment suggestions are conversational", () => {
-      const plan = makePlan({
-        commitments: [
-          makeCommitment({ title: "Gym", locked: false }),
-          makeCommitment({ title: "Study", locked: false }),
-        ],
-      });
-
-      const suggestions = buildAdjustmentSuggestions(plan);
-      suggestions.forEach(suggestion => {
-        // Suggestions should be natural language, not technical
-        expect(suggestion.label.length).toBeGreaterThan(3);
-        expect(suggestion.message.length).toBeGreaterThan(3);
       });
     });
   });

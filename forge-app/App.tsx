@@ -16,11 +16,12 @@ import SplashScreen from "./src/screens/SplashScreen";
 
 import ConversationScreen from "./src/screens/ConversationScreen";
 import TodayScreen from "./src/screens/TodayScreen";
-import AdjustmentScreen from "./src/screens/AdjustmentScreen";
+import TalkScreen from "./src/screens/TalkScreen";
 import CommitmentScreen from "./src/screens/CommitmentScreen";
 import SessionScreen from "./src/screens/SessionScreen";
 import ReflectionScreen from "./src/screens/ReflectionScreen";
 import WeeklyLetterScreen from "./src/screens/WeeklyLetterScreen";
+import KnownScreen from "./src/screens/KnownScreen";
 
 import OnboardingWelcome from "./src/screens/onboarding/OnboardingWelcome";
 import OnboardingName from "./src/screens/onboarding/OnboardingName";
@@ -102,11 +103,12 @@ export default function App() {
             <Stack.Screen name="OnboardingExplainer" component={OnboardingExplainer} />
             <Stack.Screen name="Today" component={TodayScreen} />
             <Stack.Screen name="Conversation" component={ConversationScreen} />
-            <Stack.Screen name="Adjustment" component={AdjustmentScreen} />
+            <Stack.Screen name="Talk" component={TalkScreen} />
             <Stack.Screen name="Commitment" component={CommitmentScreen} />
             <Stack.Screen name="Session" component={SessionScreen} />
             <Stack.Screen name="Reflection" component={ReflectionScreen} />
             <Stack.Screen name="WeeklyLetter" component={WeeklyLetterScreen} />
+            <Stack.Screen name="Known" component={KnownScreen} />
           </Stack.Navigator>
           </NavigationContainer>
           {devPanelEnabled && (

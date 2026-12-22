@@ -73,7 +73,7 @@ export function applyMoreTime(plan: TodayPlan, id: string, newEnd: string): Toda
 export function moreTimeMessage(result: MoreTimeResult): string {
   if (!result.ok) {
     if (!result.nextTitle) return "the day is ending, so there's no room to run on. finish here.";
-    return `${result.nextTitle.toLowerCase()} starts at ${result.nextStart}, so there's no room to run on. finish here, or adjust today.`;
+    return `${result.nextTitle.toLowerCase()} starts at ${result.nextStart}, so there's no room to run on. finish here, or talk to forge.`;
   }
   return result.trimmed
     ? `${result.minutes} more minutes is all the room before what's next. until ${result.newEnd}.`

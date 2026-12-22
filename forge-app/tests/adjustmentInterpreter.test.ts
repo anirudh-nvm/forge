@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { interpretAdjustment, buildAdjustmentSummary, describePlanChange } from "../src/engine/AdjustmentInterpreter";
-import { buildAdjustmentSuggestions } from "../src/engine/AdjustmentSuggestions";
 import type { TodayPlan } from "../src/types/todayPlan";
 import type { Commitment } from "../src/types/commitment";
 
@@ -117,23 +116,5 @@ describe("describePlanChange", () => {
     ]);
     expect(beforeLines[0]).toContain("7:00 PM");
     expect(afterLines[0]).toContain("8:00 PM");
-  });
-});
-
-describe("buildAdjustmentSuggestions", () => {
-  it("returns contextual suggestions for upcoming commitments", () => {
-    const plan = makePlan([
-      makeCommitment({ id: "college", title: "College", startTime: "9:00 AM", endTime: "5:00 PM", locked: true }),
-      makeCommitment({ id: "dsa", title: "DSA Practice", startTime: "7:00 PM", endTime: "8:00 PM" }),
-    ]);
-    const suggestions = buildAdjustmentSuggestions(plan);
-    expect(suggestions.some((s) => s.message.includes("college"))).toBe(true);
-    expect(suggestions.some((s) => s.message.includes("dsa"))).toBe(true);
-    expect(suggestions.some((s) => s.message.includes("tired"))).toBe(true);
-    expect(suggestions.some((s) => s.message.includes("add a new task"))).toBe(true);
-  });
-
-  it("returns empty for empty plan", () => {
-    expect(buildAdjustmentSuggestions(makePlan([]))).toHaveLength(0);
   });
 });

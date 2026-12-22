@@ -40,6 +40,10 @@ export class OpenAIProvider implements AIProvider {
 
   async chat(params: ChatParams): Promise<ChatResult> {
     this.ensureConfigured();
+    // Said plainly rather than answering as if the attachment wasn't there.
+    if (params.messages.some((m) => m.media?.length)) {
+      throw new AIProviderError("openai can't read attachments in forge yet", this.name);
+    }
 
     const body = {
       model: this.model,
