@@ -63,11 +63,19 @@ const DANGER =
 
 export const soundsLikeDanger = (text: string) => DANGER.test(plain(text));
 
+const HEALTH =
+  "health|medic(?:al|ation|ations|ine|ines)|pills?|therap(?:y|ist)|(?:my|a) (?:doctor|psychiatrist)(?= (?:said|says|told|gave))|hospital|diagnos\\w*|depress\\w*|anxi\\w*|adhd|panic attacks?|illness|disease|disorder|surgery|pregnan\\w*|addict\\w*|alcohol\\w*|bimar\\w*|dawai";
+const UNWELL = new RegExp(
+  `\\b(?:${HEALTH}|sick|unwell|fever|flu|migraines?|headache|injur\\w*|pain|painful|hurts|aching|grief|grieving|funeral|passed away|died|bimaar|dard)\\b`
+);
+/** Not a moment for their record of missed promises. */
+export const soundsUnwell = (text: string) => UNWELL.test(plain(text));
+
 /** Ask first. A backstop: the AI also flags what it finds sensitive. */
 const SENSITIVE = new RegExp(
   [
     // health
-    "health|medic(?:al|ation|ations|ine|ines)|pills?|therap(?:y|ist)|(?:my|a) (?:doctor|psychiatrist)(?= (?:said|says|told|gave))|hospital|diagnos\\w*|depress\\w*|anxi\\w*|adhd|panic attacks?|illness|disease|disorder|surgery|pregnan\\w*|addict\\w*|alcohol\\w*|bimar\\w*|dawai",
+    HEALTH,
     // money
     "debts?|loans?|bankrupt\\w*|can'?t afford|money (?:trouble|problems?)|karz\\w*",
     // relationships and family conflict

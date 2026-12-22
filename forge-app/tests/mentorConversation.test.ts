@@ -222,6 +222,22 @@ describe("what it remembers", () => {
     expect(prompt()).toContain("what they have told you before:\n- nothing yet.");
   });
 
+  it("keeps the record out of it when they are unwell or grieving", () => {
+    const evidence = ["gym: kept 1 of 7 times in the last four weeks."];
+    const reply = "that sounds heavy. you missed gym 6 times in the last four weeks. what would feel kind today?";
+    const kind = "that sounds heavy. what would feel kind today?";
+    for (const text of ["my medication makes me slow", "i'm sick today", "my back hurts", "my grandfather passed away"]) {
+      expect(prompt({ text, evidence })).not.toContain("1 of 7");
+      expect(parseMentorTurn({ reply }, turnInput({ text, evidence }))?.reply).toBe(kind);
+    }
+    // Spoken, so only known once the reply is back.
+    expect(parseMentorTurn({ reply, heard: "my medication makes me slow" }, turnInput({ text: "", evidence }))?.reply).toBe(kind);
+    // Said a moment ago in the same chat.
+    const history = [{ role: "user" as const, text: "my medication makes me slow" }];
+    expect(prompt({ text: "so i'll skip gym", evidence, history })).not.toContain("1 of 7");
+    expect(prompt({ text: "i'll do gym tomorrow, not in the mood", evidence })).toContain("1 of 7");
+  });
+
   it("leaves care untouched when someone is hurting", () => {
     const care = "i hear how much you're hurting, and i'm really glad you told me. please call someone you trust now.";
     expect(parseMentorTurn({ reply: care }, turnInput({ text: "i want to hurt myself" }))?.reply).toBe(care);

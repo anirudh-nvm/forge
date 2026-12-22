@@ -4,7 +4,7 @@ import { buildMentorConversationPrompt, type MentorConversationContext } from ".
 import { jsonWithRetry } from "../RetryEngine";
 import { classifyError, type GracefulFailure } from "../GracefulFailure";
 import { Logger } from "../debug/Logger";
-import { considerMemory, describeMemory, meansTheLastThing, resolveForget, soundsLikeDanger, stem, type MemoryOffer, type ToldMemory } from "../../mentor/ToldMemory";
+import { considerMemory, describeMemory, meansTheLastThing, resolveForget, soundsLikeDanger, soundsUnwell, stem, type MemoryOffer, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorTurn = {
   /** What was said out loud, word for word. */
@@ -112,7 +112,8 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
   const said = input.history.filter((m) => m.role === "user").map((m) => m.text);
   // Someone in danger gets every word of care; there is no history to argue about.
   const inDanger = soundsLikeDanger(`${input.text}\n${heard}`);
-  const reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), [...input.evidence, ...told, ...said, input.text, heard, seen, day]);
+  const unwell = soundsUnwell([input.text, heard, ...input.history.filter((m) => m.role === "user").map((m) => m.text)].join("\n"));
+  const reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), [...(unwell ? [] : input.evidence), ...told, ...said, input.text, heard, seen, day]);
   if (!text(o.reply) && !day && !heard) return null;
   const forget = resolveForget(o.forget, input.memories);
   const remember = forget

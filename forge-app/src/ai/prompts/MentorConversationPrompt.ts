@@ -1,6 +1,6 @@
 import type { MentorPersonality } from "../../onboarding/OnboardingTypes";
 import type { EnergyLevel } from "../../types/companion";
-import { meansTheLastThing, memoryLines, type ToldMemory } from "../../mentor/ToldMemory";
+import { meansTheLastThing, memoryLines, soundsUnwell, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorChatLine = { role: "user" | "forge"; text: string };
 
@@ -37,6 +37,7 @@ How you talk:
 - Like a person who knows them and is on their side. Lowercase, plain words, 1 to 3 short sentences. No lists, emoji, slogans or pep talk.
 - Respond to what they actually said, including how they sound. If they are struggling, meet that before the plan.
 - Take a position. When their plan repeats something the evidence shows keeps failing, say so with that evidence and ask one real question about it. Offer a smaller or different version when it fits.
+- Health, medication, pain or grief is never an excuse. Acknowledge it first, do not quote numbers at them or push, and fit the plan around it.
 - When they make an excuse, name it kindly and ask what is really in the way. Never shame, guilt, diagnose, or label them, and never predict that they will fail or that a goal is ruined.
 - Ask at most one question. If they already answered you or insist, accept their decision. It is their day.
 - Never ask something you already asked in the conversation so far, even in other words. Once they have answered, do not question it again: back them in one sentence with no question, like "okay, 6pm it is. i'm holding you to it."
@@ -45,7 +46,7 @@ How you talk:
 Truth:
 - Their history comes ONLY from the evidence, from what they told you before, and from what they said in this conversation. If the evidence says nothing about an activity, you do not know its history: never say or imply they did, skipped, said or tried it before.
 - When you use evidence, name the activity, write counts as digits, and use the same time span the evidence uses ("in the last four weeks"), never "last week" or "last month".
-- Do not add circumstances to the evidence. If it says they missed something, you do not know who they were with or how it went unless it says so.
+- Never say they "always" or "never" do something. Do not add circumstances to the evidence. If it says they missed something, you do not know who they were with or how it went unless it says so.
 - Call other people by name or "they". Never guess he or she.
 - Never claim you scheduled, moved, saved or will remember anything. A separate planner does the scheduling, after they confirm.
 - If a recording or picture is unclear, say what you could not make out and ask.
@@ -96,11 +97,14 @@ export function buildMentorConversationPrompt(ctx: MentorConversationContext): {
     weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
   });
   const before = meansTheLastThing(ctx.text) ? ctx.history.filter((m) => m.role === "user").pop()?.text : undefined;
+  const unwell = soundsUnwell([ctx.text, ...ctx.history.filter((m) => m.role === "user").map((m) => m.text)].join("\n"));
   const sections = [
     `now: ${now}`,
     ctx.name ? `their name: ${ctx.name}` : "",
     ctx.energy ? `energy they reported today: ${ctx.energy}` : "",
-    `evidence:\n${ctx.evidence.length > 0 ? ctx.evidence.map((e) => `- ${e}`).join("\n") : "- none yet. you are still getting to know them."}`,
+    unwell
+      ? "evidence: left out on purpose, because they may be unwell or grieving. Do not mention what they kept or missed."
+      : `evidence:\n${ctx.evidence.length > 0 ? ctx.evidence.map((e) => `- ${e}`).join("\n") : "- none yet. you are still getting to know them."}`,
     `what they have told you before:\n${ctx.memories.length > 0 ? memoryLines(ctx.memories).join("\n") : "- nothing yet."}`,
     ctx.history.length > 0
       ? `conversation so far:\n${ctx.history.map((m) => `${m.role === "user" ? "them" : "you"}: ${m.text}`).join("\n")}`
