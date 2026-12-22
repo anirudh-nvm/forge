@@ -1,6 +1,6 @@
 # Talking to Forge after the day is planned: design
 
-Status: waiting for approval. Nothing is built.
+Status: approved on 2026-12-22. Not built yet.
 
 Items marked **(my call)** were not discussed with the owner. They are proposals to check while reading.
 
@@ -84,7 +84,9 @@ so have a look at this.
 
 When a message drops a promise, the mentor may push back once, using the record or the user's own reason. If they still want to let it go, the card shows it, and under it one optional question, `what got in the way?`, with the app's existing answers.
 
-- It is recorded as let go, not deleted, so the record stays honest and the usual "carry it over?" still works tomorrow.
+- It is recorded as let go, not deleted, so the record stays honest. As everywhere in the app, something let go on purpose is not offered again tomorrow.
+- "Move it to tomorrow" takes it off today and Forge offers it again tomorrow, through the existing "carry it over?". **(added while planning)**
+- Fixed events (college, a meeting) that are cancelled are simply removed: no push, no question, no record. They were not promises. **(changed while planning)**
 - One extra answer, `added by mistake`, removes it with no record. **(my call)**
 - If they mention being unwell or grieving, there is no push and no record quoted, as in the morning chat.
 
@@ -98,7 +100,7 @@ The AI returns up to 6 changes: `add`, `move`, `resize` or `drop`. Existing item
 4. **No time given:** the first free space that fits, starting from the next five minutes, inside the part of the day they named, and before bedtime.
 5. **No length given:** the same default lengths as the morning plan.
 6. **Clashes:** the promise the user did not just mention moves to the nearest free space that fits. The card shows it.
-7. **Never moved to make room:** finished items, the session in progress, calendar events, locked items, and anything the user gave a time to in this chat.
+7. **Never moved to make room:** finished items, the session in progress, calendar events, locked items, and anything the user gave a time to in this chat. Morning items the user gave a time to are locked, so they stay put too. The user can still move or drop a locked item by naming it, but never a calendar event.
 8. **No space:** nothing is dropped. The card says what does not fit and asks what gives.
 9. **Breaks** shrink or go before a promise moves.
 
