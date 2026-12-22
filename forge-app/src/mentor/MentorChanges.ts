@@ -3,7 +3,7 @@
  * repeats the user's words for a time; this turns that into changes the phone
  * can place, and drops whatever the user didn't say.
  */
-import { mergeChanges, placeChanges, spoken, usualMinutes, isOnCalendar, type DayChange, type DayPart } from "../day/PlaceChanges";
+import { mergeChanges, placeChanges, spoken, isOnCalendar, type DayChange, type DayPart } from "../day/PlaceChanges";
 import { changesFromText } from "../day/ChangesFromText";
 import { timesIn } from "../day/DayAhead";
 import { displayTitle, type Commitment } from "../types/commitment";
@@ -43,7 +43,7 @@ export function planLines(planned: PlannedDay): string {
   const lines = inOrder(plan).map((c) => `${short.get(c.id)} | ${nameOf(c)} | ${c.startTime} to ${c.endTime} | ${state(c)}`);
   const agreed = soFar.map((c) => {
     const id = short.get(c.id ?? "");
-    const at = "start" in c && c.start !== undefined ? ` at ${spoken(c.start)}` : "part" in c && c.part ? ` in the ${c.part}` : "";
+    const at = "start" in c && c.start !== undefined ? ` at ${spoken(c.start)}` : "part" in c && c.part ? ` in the ${c.part}` : "after" in c && c.after ? ` after ${names.get(c.after) ?? "that"}` : "before" in c && c.before ? ` before ${names.get(c.before) ?? "that"}` : "";
     switch (c.type) {
       case "add":
         return `${id} | add ${c.title.toLowerCase()}${at}${c.minutes ? ` for ${c.minutes} minutes` : ""}`;
@@ -84,7 +84,7 @@ const sameFace = (a: number, b: number) => (a - b) % HALF_DAY === 0;
 
 export function readChanges(raw: unknown, planned: PlannedDay, theirWords: string): { changes: DayChange[]; ask: string } {
   if (!Array.isArray(raw)) return { changes: [], ask: "" };
-  const { plan, now, activeId, soFar } = planned;
+  const { plan, now, soFar } = planned;
   const ids = idsOf(planned);
   const changes: DayChange[] = [];
   const unsure: string[] = [];
@@ -116,39 +116,28 @@ export function readChanges(raw: unknown, planned: PlannedDay, theirWords: strin
     }
     if (kind !== "add" && kind !== "move") continue;
 
-    // Where the other items will be once everything so far is placed.
-    const placed = placeChanges(plan, mergeChanges(soFar, changes, plan.commitments.map((c) => c.id)), now, activeId).plan;
-    const mine = placed.commitments.find((c) => c.id === id);
-    const name = kind === "add" ? title : mine ? nameOf(mine) : added(soFar).find((c) => c.id === id)?.title ?? "that";
-    const edge = (v: unknown, side: "startTime" | "endTime") => {
-      const other = placed.commitments.find((c) => c.id === ids.get(text(v)) && c.id !== id);
-      return other ? parseTimeToMinutes(other[side]) : null;
+    const own = plan.commitments.find((c) => c.id === id);
+    const name = kind === "add" ? title : own ? nameOf(own) : added(soFar).find((c) => c.id === id)?.title.toLowerCase() ?? "that";
+    const other = (v: unknown) => {
+      const found = ids.get(text(v));
+      return found !== id ? found : undefined;
     };
     const time = clockTime(o.time);
-    const after = edge(o.after, "endTime");
-    const before = edge(o.before, "startTime");
     const part = PARTS.includes(text(o.part)) ? (text(o.part) as DayPart) : undefined;
     const shift = whole(o.shift);
 
-    let start: number | undefined;
-    if (time !== null) {
-      if (!theirs(time)) {
-        unsure.push(name);
-        continue;
-      }
-      start = time;
-    } else if (after !== null) start = after;
-    else if (before !== null) {
-      const own = mine ? parseTimeToMinutes(mine.endTime) - parseTimeToMinutes(mine.startTime) : usualMinutes(title);
-      start = before - (length ?? own);
-    }
-
-    if (kind === "add") {
-      changes.push({ type: "add", title, ...(start !== undefined ? { start } : part ? { part } : {}), ...(length ? { minutes: length } : {}) });
+    if (time !== null && !theirs(time)) {
+      unsure.push(name);
       continue;
     }
-    if (start !== undefined) changes.push({ type: "move", id: id!, start });
-    else if (part) changes.push({ type: "move", id: id!, part });
+    const [after, before] = [other(o.after), other(o.before)];
+    const where = time !== null ? { start: time } : after ? { after } : before ? { before } : part ? { part } : null;
+
+    if (kind === "add") {
+      changes.push({ type: "add", title, ...where, ...(length ? { minutes: length } : {}) });
+      continue;
+    }
+    if (where) changes.push({ type: "move", id: id!, ...where });
     else if (shift && Math.abs(shift) <= LONGEST) changes.push({ type: "move", id: id!, shift });
     else unsure.push(name);
     if (length && changes[changes.length - 1]?.type === "move") changes.push({ type: "resize", id: id!, minutes: length });

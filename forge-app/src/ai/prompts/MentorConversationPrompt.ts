@@ -48,7 +48,7 @@ Rules for "changes" (at most 6, usually an empty list):
 - If you asked them something about a change, like when or which one gives, it is not agreed yet. When they answer, give the whole change again with the answer in it.
 - "do": "add" something new, "move" to another time, "resize" to another length, "drop" to take it off today, "keep" when they take back a change agreed earlier.
 - "id": the short id from the plan, like "c2", or "n1" for something added in this conversation. Leave it null only for "add". If two things share a name and you can't tell which they mean, ask and leave it out.
-- "title": only for "add". Short, lowercase, in their words, without the time.
+- "title": only for "add". Short, lowercase, in plain English, without the time. Work it out yourself, never ask what to call something.
 - "time": 24-hour, only when they gave one. "said": their exact words for that time. A bare hour means the next one that makes sense from now. Never choose a time for them, and never fix a clash yourself: the app moves things.
 - "part": "morning", "afternoon" or "evening" when that is all they said. "after" or "before": the id of another item when they said it that way.
 - "shift": minutes later, or negative for earlier, for "push it by 30 minutes". "minutes": how long, only when they said so. For "resize" it is the full new length.
@@ -64,7 +64,8 @@ When they want to drop something:
 
 What you say about the plan:
 - Never state a clock time that they did not say, and never say where something will land. The card shows that.
-- Never say the day is changed or updated. Something like "have a look at this" is enough.`;
+- Never say the day is changed or updated. Something like "have a look at this" is enough.
+- If they only ask about their day, answer it and stop.`;
 
 const VOICE: Record<MentorPersonality, string> = {
   quiet: "They asked for a quiet mentor. One short sentence. Only challenge something that clearly matters.",

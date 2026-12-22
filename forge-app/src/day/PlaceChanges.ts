@@ -13,9 +13,10 @@ import { formatTime, parseTimeToMinutes } from "../utils/timeUtils";
 export type DayPart = "morning" | "afternoon" | "evening";
 
 /** Minutes are day minutes: 18 * 60 is 6 PM, 25 * 60 is 1 AM tonight. */
+/** `after` and `before` are ids: next to that item, wherever it ends up. */
 export type DayChange =
-  | { type: "add"; id?: string; title: string; start?: number; part?: DayPart; minutes?: number }
-  | { type: "move"; id: string; start?: number; part?: DayPart; shift?: number }
+  | { type: "add"; id?: string; title: string; start?: number; part?: DayPart; after?: string; before?: string; minutes?: number }
+  | { type: "move"; id: string; start?: number; part?: DayPart; after?: string; before?: string; shift?: number }
   | { type: "resize"; id: string; minutes: number }
   | { type: "drop"; id: string; reason?: MissReason; mistake?: boolean; tomorrow?: boolean }
   /** They changed their mind: forget the other changes to it. */
@@ -53,6 +54,7 @@ const JUST_NOW = 5;
 /** Tied to other people or places. Cancelling one isn't a broken promise. */
 const EVENT = /\b(?:college|school|class(?:es)?|lecture|lab|tutorial|office|work|shift|meeting|appointment|dentist|doctor|exam|test|interview|party|wedding|flight|train|breakfast|lunch|dinner)\b/i;
 
+type Near = { part?: DayPart; after?: string; before?: string };
 type Slot = { c: Commitment; start: number; end: number };
 
 const slug = (title: string) => title.trim().toLowerCase().replace(/\s+/g, "-");
@@ -67,7 +69,7 @@ const slotOf = (c: Commitment): Slot => {
   return { c, start, end: end < start ? end + 24 * 60 : end };
 };
 
-export function usualMinutes(title: string): number {
+function usualMinutes(title: string): number {
   const known = extractEntities(title)[0]?.normalized;
   return (known && getDefaults(known)?.defaultDurationMinutes) || DEFAULT_MINUTES;
 }
@@ -105,11 +107,13 @@ export function mergeChanges(soFar: DayChange[], next: DayChange[], taken: strin
       if (change.type === "drop") all.splice(added, 1);
       else if (change.type === "resize") all[added] = { ...add, minutes: change.minutes };
       else if (change.type === "move") {
-        const { start, part, ...rest } = add;
+        const { start, part, after, before, ...rest } = add;
         if (change.start !== undefined) all[added] = { ...rest, start: change.start };
         else if (change.part) all[added] = { ...rest, part: change.part };
+        else if (change.after) all[added] = { ...rest, after: change.after };
+        else if (change.before) all[added] = { ...rest, before: change.before };
         else if (change.shift && start !== undefined) all[added] = { ...rest, start: start + change.shift };
-        else all[added] = { ...rest, ...(start !== undefined ? { start } : {}), ...(part ? { part } : {}) };
+        else all[added] = add;
       }
       continue;
     }
@@ -147,7 +151,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
   const out: Attempt = { slots: [], removed: new Set(), letGo: new Set(), asked: new Set(), displacedBy: new Map(), tomorrow: [] };
   const meals = plan.timeline.filter((t) => t.kind === "meal").map((t) => ({ start: parseTimeToMinutes(t.startTime), end: parseTimeToMinutes(t.endTime) }));
   const exact: (Slot & { change: DayChange })[] = [];
-  const loose: { change: DayChange; c: Commitment; minutes: number; part?: DayPart }[] = [];
+  const loose: (Near & { change: DayChange; c: Commitment; minutes: number })[] = [];
 
   const target = (change: Exclude<DayChange, { type: "add" }>): Slot | null => {
     const done = finished.find((s) => s.c.id === change.id);
@@ -186,7 +190,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
   }
 
   // 2. What they named, lifted out so two things can swap places.
-  const named = new Map<string, { slot: Slot; change: DayChange; timed: boolean; part?: DayPart }>();
+  const named = new Map<string, { slot: Slot; change: DayChange; timed: boolean; near?: Near }>();
   for (const change of changes) {
     if (change.type !== "move" && change.type !== "resize") continue;
     const slot = named.get(change.id)?.slot ?? target(change);
@@ -194,22 +198,22 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     const length = change.type === "resize" ? Math.max(MIN_MINUTES, change.minutes) : slot.end - slot.start;
     const before = named.get(change.id);
     let start = slot.start;
-    let part = before?.part;
+    let near = before?.near;
     let timed = before?.timed ?? false;
     if (change.type === "move") {
       if (change.start !== undefined || change.shift) {
         start = change.start ?? slot.start + (change.shift ?? 0);
         timed = true;
         if (start < now - JUST_NOW) throw new CannotPlace(change, `${spoken(start)} has gone. when instead?`);
-      } else if (change.part) part = change.part;
+      } else if (change.part || change.after || change.before) near = { part: change.part, after: change.after, before: change.before };
       else throw new CannotPlace(change, `when do you want ${nameOf(slot.c)}?`);
-    } else if (!part) timed = true;
-    named.set(change.id, { slot: { ...slot, start, end: start + length }, change, timed, part });
+    } else if (!near) timed = true;
+    named.set(change.id, { slot: { ...slot, start, end: start + length }, change, timed, near });
   }
-  for (const { slot, change, timed, part } of named.values()) {
+  for (const { slot, change, timed, near } of named.values()) {
     live = live.filter((s) => s.c.id !== slot.c.id);
     out.asked.add(slot.c.id);
-    if (part && !(change.type === "move" && change.start !== undefined)) loose.push({ change, c: slot.c, minutes: slot.end - slot.start, part });
+    if (near) loose.push({ change, c: slot.c, minutes: slot.end - slot.start, ...near });
     else if (timed) exact.push({ ...slot, change });
   }
 
@@ -226,7 +230,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     const minutes = Math.max(MIN_MINUTES, change.minutes ?? usualMinutes(title));
     out.asked.add(id);
     if (change.start === undefined) {
-      loose.push({ change, c, minutes, part: change.part });
+      loose.push({ change, c, minutes, part: change.part, after: change.after, before: change.before });
       continue;
     }
     if (change.start < now - JUST_NOW) throw new CannotPlace(change, `${spoken(change.start)} has gone. when instead?`);
@@ -289,12 +293,15 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
   }
 
   // 6. The rest takes the first space that fits.
-  for (const { change, c, minutes, part } of loose) {
-    const [low, high] = part ? PARTS[part] : [0, LATEST];
+  for (const { change, c, minutes, part, after, before } of loose) {
+    const placed = (id?: string) => (id ? [...live, ...down, ...finished].find((s) => s.c.id === id) : undefined);
+    const [behind, ahead] = [placed(after), placed(before)];
+    const [low, high] = part ? PARTS[part] : [behind?.end ?? 0, ahead?.start ?? LATEST];
     const first = Math.max(from, low);
-    const start = free(minutes, first, high, first);
+    const start = free(minutes, first, Math.max(first, high), ahead ? high - minutes : first);
     if (start === null) {
-      throw new CannotPlace(change, `there's no room for ${nameOf(c)} ${part ? `in the ${part}` : "today"}. what gives, or how long do you really need?`);
+      const where = part ? `in the ${part}` : ahead ? `before ${nameOf(ahead.c)}` : behind ? `after ${nameOf(behind.c)}` : "today";
+      throw new CannotPlace(change, `there's no room for ${nameOf(c)} ${where}. what gives, or how long do you really need?`);
     }
     down.push({ c, start, end: start + minutes });
   }

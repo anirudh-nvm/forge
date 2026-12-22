@@ -56,6 +56,19 @@ describe("times", () => {
     expect(time(plan, "added-reading")).toBe("5:00 PM – 5:30 PM");
   });
 
+  it("puts something before or after another, wherever that ends up", () => {
+    const { plan, question } = place([{ type: "move", id: "gym", shift: 30 }, { type: "add", title: "walk", minutes: 15, after: "dsa" }]);
+    expect(question).toBeNull();
+    const [dsa, walk] = ["dsa", "added-walk"].map((id) => plan.commitments.find((c) => c.id === id)!);
+    expect(parseTimeToMinutes(walk.startTime)).toBeGreaterThanOrEqual(parseTimeToMinutes(dsa.endTime));
+    expect(time(place([{ type: "add", title: "nap", minutes: 30, before: "gym" }]).plan, "added-nap")).toBe("5:30 PM – 6:00 PM");
+    expect(time(place([{ type: "move", id: "call-mom", before: "gym" }]).plan, "call-mom")).toBe("5:30 PM – 6:00 PM");
+    expect(time(place([{ type: "add", title: "tea", minutes: 10, after: "dsa" }]).plan, "added-tea")).toBe("9:30 PM – 9:40 PM");
+    const past = day(["College", "9:00 AM", "2:00 PM", { completed: true, outcome: "completed" }]);
+    expect(time(place([{ type: "add", title: "tea", minutes: 10, after: "college" }], past).plan, "added-tea")).toBe("3:10 PM – 3:20 PM");
+    nothing([{ type: "add", title: "tea", minutes: 10, before: "gym" }], "there's no room for tea before gym. what gives, or how long do you really need?", day(["Gym", "3:15 PM", "4:15 PM"]));
+  });
+
   it("asks instead of using a time that has gone", () => {
     nothing([{ type: "add", title: "groceries", start: 840 }], "2 pm has gone. when instead?");
     nothing([{ type: "move", id: "gym", start: 870 }], "2:30 pm has gone. when instead?");
@@ -191,6 +204,7 @@ describe("changing their mind", () => {
     const add: DayChange = { type: "add", title: "dinner", start: 1200 };
     expect(merge([add], [{ type: "move", id: "added-dinner", start: 1260 }])).toEqual([{ type: "add", id: "added-dinner", title: "dinner", start: 1260 }]);
     expect(merge([add], [{ type: "add", title: "Dinner", start: 1260 }])).toHaveLength(1);
+    expect(merge([add], [{ type: "move", id: "added-dinner", after: "gym" }])).toEqual([{ type: "add", id: "added-dinner", title: "dinner", after: "gym" }]);
     expect(merge([add], [{ type: "resize", id: "added-dinner", minutes: 90 }])).toMatchObject([{ start: 1200, minutes: 90 }]);
     expect(merge([add], [{ type: "drop", id: "added-dinner" }])).toEqual([]);
     expect(mergeChanges([], [add], ["added-dinner"])).toMatchObject([{ id: "added-dinner-2" }]);

@@ -101,9 +101,9 @@ describe("the changes it suggests", () => {
   it("understands parts of the day, shifts, and before and after", () => {
     expect(changes("gym in the evening", [{ do: "move", id: "c3", part: "evening" }])).toEqual([{ type: "move", id: "gym", part: "evening" }]);
     expect(changes("push gym by 30", [{ do: "move", id: "c3", shift: 30 }])).toEqual([{ type: "move", id: "gym", shift: 30 }]);
-    expect(changes("call mom after dsa", [{ do: "add", title: "call mom", after: "c4" }])).toEqual([{ type: "add", title: "call mom", start: 1260 }]);
-    expect(changes("nap for 30 min before gym", [{ do: "add", title: "nap", before: "c3", minutes: 30 }])).toEqual([{ type: "add", title: "nap", start: 1050, minutes: 30 }]);
-    expect(changes("gym at 5, tea after", [{ do: "move", id: "c3", time: "17:00", said: "at 5" }, { do: "add", title: "tea", after: "c3" }])[1]).toEqual({ type: "add", title: "tea", start: 1080 });
+    expect(changes("call mom after dsa", [{ do: "add", title: "call mom", after: "c4" }])).toEqual([{ type: "add", title: "call mom", after: "dsa" }]);
+    expect(changes("nap for 30 min before gym", [{ do: "add", title: "nap", before: "c3", minutes: 30 }])).toEqual([{ type: "add", title: "nap", before: "gym", minutes: 30 }]);
+    expect(changes("gym at 5, tea after", [{ do: "move", id: "c3", time: "17:00", said: "at 5" }, { do: "add", title: "tea", after: "c3" }])[1]).toEqual({ type: "add", title: "tea", after: "gym" });
   });
 });
 
