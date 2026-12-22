@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "forge-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // People tell Forge private things. Nothing about a request is ever logged.
+  "observability": { "enabled": false },
+  "vars": {
+    "FAST_MODEL": "gemini-flash-lite-latest",
+    "MAIN_MODEL": "gemini-flash-latest"
+  },
+  "d1_databases": [
+    // The id is filled in when the real database is created. It isn't a secret.
+    { "binding": "DB", "database_name": "forge-codes", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ]
+}
