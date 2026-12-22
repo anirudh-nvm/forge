@@ -1,6 +1,6 @@
 # Conversation memory: design
 
-Status: approved on 2026-12-22. Not built yet.
+Status: approved and built on 2026-12-22.
 
 Items marked **(my call)** were not discussed with the owner. They are proposals to check while reading.
 
