@@ -16,7 +16,7 @@ import { loadMentorEvidence } from "../mentor/MentorEvidence";
 import { answerNotice, closeOpenQuestion, noticeFor, type MemoryNotice, type NoticeAction } from "../mentor/MemoryNotice";
 import { agree, withQuestion, type PlannedDay } from "../mentor/MentorChanges";
 import type { DayChange } from "../day/PlaceChanges";
-import type { ToldMemory } from "../mentor/ToldMemory";
+import { soundsLikeDanger, type ToldMemory } from "../mentor/ToldMemory";
 import { loadTold, memoryEra } from "../mentor/ToldMemoryStore";
 import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import type { EnergyLevel } from "../types/companion";
@@ -132,7 +132,8 @@ export function useMentorChat(opening?: string) {
       }
 
       if (!result.ok) {
-        if (attachments.length === 0) return "unavailable";
+        // Someone in danger gets an answer, not their photo back.
+        if (attachments.length === 0 || (context.planned && soundsLikeDanger(typed))) return "unavailable";
         return giveBack("i couldn't take that in just now. it's still here, so try again in a moment, or type it.");
       }
 

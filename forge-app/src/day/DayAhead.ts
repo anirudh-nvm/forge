@@ -69,6 +69,44 @@ export function findLength(text: string): { minutes: number; said: string } | nu
   return { minutes: Math.round(minutes), said: m[0] };
 }
 
+const HOURS = `(?:\\d{1,2}|${WORDS})`;
+const HINDI: Record<string, number> = {
+  ek: 1, do: 2, teen: 3, char: 4, chaar: 4, panch: 5, paanch: 5, che: 6, chhe: 6, chah: 6, saat: 7, sat: 7, aath: 8, aat: 8, nau: 9, das: 10, gyarah: 11, barah: 12,
+};
+const hourOf = (word: string) => NUMBERS[word.toLowerCase()] ?? HINDI[word.toLowerCase()] ?? parseInt(word, 10);
+const PAST_HALF = new RegExp(`\\b(half|quarter)\\s+(?:(past|to)\\s+)?(${HOURS})\\b(?!\\s*${UNIT})`, "gi");
+const THIRTY = new RegExp(`\\b(${WORDS})\\s+(fifteen|thirty|forty[\\s-]?five)\\b(?!\\s*${UNIT})`, "gi");
+const DIGITS = /\b(at|by|around|to|till|until)\s+(\d{1,2})([0-5]\d)\b(?!\s*[a-z%]*s\b)/gi;
+const BAJE = new RegExp(`\\b(?:(sa+dhe)\\s+)?(\\d{1,2}|${Object.keys(HINDI).join("|")})\\s+baje\\b`, "gi");
+
+/** "half past seven", "at 730", "saat baje" written as clock times. */
+export function asClock(text: string): string {
+  return text
+    .replace(PAST_HALF, (said, part: string, way: string | undefined, word: string) => {
+      const hour = hourOf(word);
+      if (/quarter/i.test(part) && !way) return said;
+      if (/^to$/i.test(way ?? "")) return `${hour === 1 ? 12 : hour - 1}:${/half/i.test(part) ? "30" : "45"}`;
+      return `${hour}:${/half/i.test(part) ? "30" : "15"}`;
+    })
+    .replace(THIRTY, (_, word: string, minutes: string) => `${hourOf(word)}:${/^fif/i.test(minutes) ? "15" : /^thi/i.test(minutes) ? "30" : "45"}`)
+    .replace(DIGITS, (said, at: string, hour: string, minutes: string) => (parseInt(hour, 10) < 24 ? `${at} ${hour}:${minutes}` : said))
+    .replace(BAJE, (_, half: string | undefined, word: string) => `${hourOf(word)}${half ? ":30" : ""}`);
+}
+
+const WAIT = new RegExp(`\\b(?:in|after)\\s+(?:about\\s+)?(?:${LENGTH.source})|(?:${LENGTH.source})\\s+from\\s+now\\b`, "gi");
+const NOW_WORD = /\b(?:right now|now|abhi)\b/i;
+const nextFive = (minutes: number) => Math.ceil(minutes / 5) * 5;
+
+/** "in 30 minutes" and "an hour from now", written as the time that is. */
+export function waitsAsClock(text: string, now: number): string {
+  return text.replace(WAIT, (said) => `at ${formatTime(nextFive(now + (findLength(said)?.minutes ?? 0)) / 60)}`);
+}
+
+/** Times counted from now: "now", "in 30 minutes". */
+export function timesFromNow(text: string, now: number): number[] {
+  return [...(NOW_WORD.test(text) ? [now] : []), ...(text.match(WAIT) ?? []).map((said) => now + (findLength(said)?.minutes ?? 0))];
+}
+
 const TIME = new RegExp(
   `\\b(noon|midnight|(\\d{1,2}|${WORDS})(?:[:.](\\d{2}))?\\s*([ap]\\.?m\\b\\.?)?)(?![:.]?\\d)(?!\\s*${UNIT})`,
   "i"
@@ -81,7 +119,7 @@ export function nextTime(said: string, now: number): number | null {
   const wait = /\bin\s/i.test(said) ? findLength(said) : null;
   if (wait && new RegExp(`\\bin\\s+${wait.said}`, "i").test(said)) return Math.ceil((now + wait.minutes) / 5) * 5;
 
-  const m = said.match(TIME);
+  const m = asClock(said).match(TIME);
   if (!m) return null;
   if (/^noon$/i.test(m[1])) return HALF_DAY;
   if (/^midnight$/i.test(m[1])) return 24 * 60;
@@ -106,5 +144,5 @@ const EVERY_TIME = new RegExp(TIME.source, "gi");
 
 /** Every time that could be meant in the text. */
 export function timesIn(text: string, now: number): number[] {
-  return (text.match(EVERY_TIME) ?? []).flatMap((said) => nextTime(said, now) ?? []);
+  return [...(asClock(text).match(EVERY_TIME) ?? []).flatMap((said) => nextTime(said, now) ?? []), ...timesFromNow(text, now).map(nextFive)];
 }

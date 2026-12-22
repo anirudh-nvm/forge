@@ -42,7 +42,7 @@ describe("without a connection", () => {
   it("can change something added a moment ago, or take a change back", () => {
     const soFar: DayChange[] = [{ type: "add", id: "added-tea", title: "tea", minutes: 10 }, { type: "drop", id: "gym" }];
     expect(answerOffline("skip tea", planned(soFar)).changes).toEqual([{ type: "drop", id: "gym" }]);
-    expect(answerOffline("actually keep gym", planned(soFar)).changes).toEqual([soFar[0]]);
+    expect(answerOffline("actually keep gym", planned(soFar)).changes).toEqual([soFar[0], { type: "keep", id: "gym" }]);
   });
 
   it("says what it can't do", () => {

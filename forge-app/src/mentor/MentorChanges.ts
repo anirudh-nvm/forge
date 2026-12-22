@@ -4,9 +4,9 @@
  * can place, and drops whatever the user didn't say.
  */
 import { mergeChanges, placeChanges, spoken, isOnCalendar, type DayChange, type DayPart } from "../day/PlaceChanges";
-import { changesFromText } from "../day/ChangesFromText";
-import { timesIn } from "../day/DayAhead";
-import { displayTitle, type Commitment } from "../types/commitment";
+import { readLine } from "../day/ChangesFromText";
+import { asClock, timesFromNow, timesIn } from "../day/DayAhead";
+import { displayTitle, isKept, type Commitment } from "../types/commitment";
 import type { TodayPlan } from "../types/todayPlan";
 import { parseTimeToMinutes } from "../utils/timeUtils";
 import { soundsLikeDanger } from "./ToldMemory";
@@ -23,6 +23,8 @@ export type PlannedDay = {
 const MOST_CHANGES = 6;
 const LONGEST = 16 * 60;
 const HALF_DAY = 12 * 60;
+/** "in half an hour" may be rounded. */
+const A_MOMENT = 5;
 const PARTS = ["morning", "afternoon", "evening"];
 
 const nameOf = (c: Commitment) => displayTitle(c).toLowerCase();
@@ -39,7 +41,7 @@ export function planLines(planned: PlannedDay): string {
   const short = new Map([...idsOf(planned)].map(([a, b]) => [b, a]));
   const names = new Map(plan.commitments.map((c) => [c.id, nameOf(c)]));
   const state = (c: Commitment) =>
-    c.completed ? "finished" : c.id === activeId ? "happening now" : isOnCalendar(c, plan) ? "calendar" : c.locked ? "fixed" : "flexible";
+    c.completed ? (isKept(c) ? "finished" : "let go") : c.id === activeId ? "happening now" : isOnCalendar(c, plan) ? "calendar" : c.locked ? "fixed" : "flexible";
   const lines = inOrder(plan).map((c) => `${short.get(c.id)} | ${nameOf(c)} | ${c.startTime} to ${c.endTime} | ${state(c)}`);
   const agreed = soFar.map((c) => {
     const id = short.get(c.id ?? "");
@@ -54,7 +56,7 @@ export function planLines(planned: PlannedDay): string {
       case "drop":
         return `${id} | let go of ${names.get(c.id)}${c.tomorrow ? " until tomorrow" : ""}`;
       case "keep":
-        return "";
+        return `${id} | keep ${names.get(c.id)} where it is`;
     }
   });
   return [
@@ -90,7 +92,8 @@ export function readChanges(raw: unknown, planned: PlannedDay, theirWords: strin
   const unsure: string[] = [];
   const spokenTimes = timesIn(theirWords, now);
   // "5pm" can't mean 5 in the morning. Only a bare hour may be either, and the mentor knows dinner is at night.
-  const theirs = (time: number) => spokenTimes.some((t) => t === time) || (saidBare(theirWords, time) && time >= now - 5);
+  const counted = timesFromNow(theirWords, now);
+  const theirs = (time: number) => spokenTimes.some((t) => t === time) || counted.some((t) => Math.abs(t - time) <= A_MOMENT) || (saidBare(theirWords, time) && time >= now - 5);
 
   for (const item of raw.slice(0, MOST_CHANGES)) {
     if (!item || typeof item !== "object") continue;
@@ -151,7 +154,7 @@ function saidBare(words: string, time: number): boolean {
   const minute = time % 60;
   const names = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
   const face = `(?:${hour}|${names[hour]})${minute ? `[:.]${String(minute).padStart(2, "0")}` : "(?:[:.]00)?"}`;
-  return new RegExp(`(?<![\\d:.])${face}(?![:.]?\\d)(?!\\s*[ap]\\.?m\\b)(?!\\s*(?:hours?|hrs?|h|minutes?|mins?|m)\\b)`, "i").test(words);
+  return new RegExp(`(?<![\\d:.])${face}(?![:.]?\\d)(?!\\s*[ap]\\.?m\\b)(?!\\s*(?:hours?|hrs?|h|minutes?|mins?|m)\\b)`, "i").test(asClock(words));
 }
 
 /** Clock times as people write them: "8pm", "8:30", "at 8", "by 5". Not "30 minutes" or "5 problems". */
@@ -159,10 +162,22 @@ const SAYS_TIME = /\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|\b\d{1,2}:\d{2}\b|\b(?:at|b
 /** Only the card, after a tap, may say the day changed. */
 const SAYS_DONE = /(?:^|[,;:]\s*|\band )(?:moved|added|dropped|removed|scheduled|shifted|pushed|rescheduled|updated|swapped)\b|\bi(?:'ve| have)?(?: just| already| also)? (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|pushed|rescheduled|put|cleared|swapped)\b|\b(?:has|have) been (?:moved|added|updated|changed|dropped|removed|scheduled|shifted|rescheduled|cleared)\b|\b(?:it's|it is|that's|all) (?:done|set|updated|sorted)\b|\b(?:is|are) now\b|\byour (?:day|plan|schedule) (?:is|has been) (?:updated|changed|set)\b/i;
 
+/** Adds what they just said to what was agreed. "30 minutes later" counts from where the card shows it. */
+function combine({ plan, now, activeId, soFar }: PlannedDay, next: DayChange[]): DayChange[] {
+  const shown = new Map(placeChanges(plan, soFar, now, activeId).plan.commitments.map((c) => [c.id, c.startTime]));
+  const planned = new Map(plan.commitments.map((c) => [c.id, c.startTime]));
+  const settled = next.map((c): DayChange => {
+    if (c.type !== "move" || !c.shift || c.start !== undefined) return c;
+    const at = shown.get(c.id);
+    return at && at !== planned.get(c.id) ? { type: "move", id: c.id, start: parseTimeToMinutes(at) + c.shift } : c;
+  });
+  return mergeChanges(soFar, settled, plan.commitments.map((c) => c.id));
+}
+
 /** Drops sentences that give a time the user didn't, or say something is already changed. */
 export function keepKnownTimes(reply: string, planned: PlannedDay, changes: DayChange[], theirWords: string): string {
-  const { plan, now, activeId, soFar } = planned;
-  const placed = placeChanges(plan, mergeChanges(soFar, changes, plan.commitments.map((c) => c.id)), now, activeId);
+  const { plan, now, activeId } = planned;
+  const placed = placeChanges(plan, combine(planned, changes), now, activeId);
   const changing = new Set(placed.rows.map((r) => r.id));
   const known = [
     now,
@@ -182,8 +197,8 @@ export function keepKnownTimes(reply: string, planned: PlannedDay, changes: DayC
 
 /** What is agreed after this message. Anything that can't be done becomes a question instead of staying in the way. */
 export function agree(planned: PlannedDay, next: DayChange[]): { changes: DayChange[]; question: string | null } {
-  const { plan, now, activeId, soFar } = planned;
-  const all = mergeChanges(soFar, next, plan.commitments.map((c) => c.id));
+  const { plan, now, activeId } = planned;
+  const all = combine(planned, next);
   const { left, question } = placeChanges(plan, all, now, activeId);
   return { changes: all.filter((c) => !left.includes(c)), question };
 }
@@ -203,10 +218,10 @@ export function answerOffline(text: string, planned: PlannedDay): { changes: Day
       reply: "i'm really glad you said that. i can't answer properly right now, and you shouldn't be alone with this. please call someone you trust or your local emergency number now.",
     };
   }
-  const added = placeChanges(plan, soFar, now, activeId).plan.commitments.filter((c) => !plan.commitments.some((x) => x.id === c.id));
-  const next = changesFromText(text, { ...plan, commitments: [...plan.commitments, ...added] }, now);
-  if (next.length === 0) return { changes: soFar, reply: "i can't think that through offline, but i can still add, move or skip something." };
+  const shown = placeChanges(plan, soFar, now, activeId);
+  const { changes: next, ask } = readLine(text, shown.plan, now);
+  if (next.length === 0) return { changes: soFar, reply: ask || "i can't think that through offline, but i can still add, move or skip something." };
   const { changes, question } = agree(planned, next);
-  const did = JSON.stringify(changes) !== JSON.stringify(soFar);
-  return { changes, reply: withQuestion(did ? "here's what i can do." : "", question) || "okay." };
+  const did = JSON.stringify(placeChanges(plan, changes, now, activeId).rows) !== JSON.stringify(shown.rows);
+  return { changes, reply: withQuestion(did ? "here's what i can do." : "", question ?? (ask || null)) || "okay." };
 }

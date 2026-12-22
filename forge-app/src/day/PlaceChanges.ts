@@ -8,6 +8,7 @@ import { getDefaults } from "../brain/pipeline/EventDefaults";
 import { displayTitle, isKept, type Commitment, type MissReason } from "../types/commitment";
 import type { TimelineItem } from "../types/timeline";
 import type { TodayPlan } from "../types/todayPlan";
+import { DEFAULT_WAKE_MINUTES } from "./ForgeDay";
 import { formatTime, parseTimeToMinutes } from "../utils/timeUtils";
 
 export type DayPart = "morning" | "afternoon" | "evening";
@@ -19,7 +20,7 @@ export type DayChange =
   | { type: "move"; id: string; start?: number; part?: DayPart; after?: string; before?: string; shift?: number }
   | { type: "resize"; id: string; minutes: number }
   | { type: "drop"; id: string; reason?: MissReason; mistake?: boolean; tomorrow?: boolean }
-  /** They changed their mind: forget the other changes to it. */
+  /** Where the plan has it: forgets other changes to it, and nothing said earlier may push it. */
   | { type: "keep"; id: string };
 
 export type ChangeRow = {
@@ -46,13 +47,22 @@ export type Placed = {
 const PARTS: Record<DayPart, [number, number]> = { morning: [4 * 60, 12 * 60], afternoon: [12 * 60, 17 * 60], evening: [17 * 60, 23 * 60] };
 /** Forge itself never places anything past this. */
 const LATEST = 23 * 60;
+const DAY_START = 4 * 60;
 const DAY_END = 28 * 60;
 const DEFAULT_MINUTES = 60;
 const MIN_MINUTES = 5;
 /** "now" said a moment ago is still now. */
 const JUST_NOW = 5;
 /** Tied to other people or places. Cancelling one isn't a broken promise. */
-const EVENT = /\b(?:college|school|class(?:es)?|lecture|lab|tutorial|office|work|shift|meeting|appointment|dentist|doctor|exam|test|interview|party|wedding|flight|train|breakfast|lunch|dinner)\b/i;
+const EVENT = /^(?:college|school|class(?:es)?|lectures?|labs?|tutorial|office|work|shift|meetings?|appointment|dentist|doctor|exams?|test|interview|party|wedding|flight|train|breakfast|lunch|dinner)$/i;
+/** "train legs", "prepare for interview": something they do themselves. */
+const OWN_DOING = /^(?:work (?:on|out)|(?:prep|prepare|study|review|revise|practi[cs]e|finish|write|cook|make|buy|train) )/i;
+/** "dinner with priya" is a dinner, "exam prep" is prep. */
+function isEvent(title: string): boolean {
+  if (OWN_DOING.test(title)) return false;
+  const head = title.replace(/\s*\(.*\)$/, "").split(/\s+(?:with|at|for|to|from|about|on|in)\s+/i)[0].trim().split(/\s+/).pop() ?? "";
+  return EVENT.test(head);
+}
 
 type Near = { part?: DayPart; after?: string; before?: string };
 type Slot = { c: Commitment; start: number; end: number };
@@ -80,47 +90,60 @@ export function isOnCalendar(c: Commitment, plan: TodayPlan): boolean {
 
 /** Whether letting it go is breaking a promise, rather than an event being off. */
 export function isPromise(c: Commitment, plan: TodayPlan): boolean {
-  return !isOnCalendar(c, plan) && !(c.locked && EVENT.test(c.title));
+  return !isOnCalendar(c, plan) && !(c.locked && isEvent(c.title));
 }
 
-/** Later words win. Added items get an id here, so they can be named again. */
+type Add = Extract<DayChange, { type: "add" }>;
+type Move = Extract<DayChange, { type: "move" }>;
+const hasPlace = (c: Add | Move) => c.start !== undefined || !!c.part || !!c.after || !!c.before;
+const samePlace = (a: Add, b: Add) => a.start === b.start && a.part === b.part && a.after === b.after && a.before === b.before;
+function withoutPlace<T extends Add | Move>(c: T): T {
+  const { start, part, after, before, ...rest } = c;
+  return rest as T;
+}
+
+/** Later words win, and go last. Added items get an id here, so they can be named again. */
 export function mergeChanges(soFar: DayChange[], next: DayChange[], taken: string[] = []): DayChange[] {
   let all = [...soFar];
+  /** Said in this message: "study at 4 and study at 9" is two things. */
+  const fresh = new Set<string | undefined>();
+  const replace = (old: DayChange, by: DayChange) => {
+    all = [...all.filter((a) => a !== old), by];
+  };
   for (const change of next) {
     if (change.type === "add") {
-      const again = all.findIndex((a) => a.type === "add" && slug(a.title) === slug(change.title));
-      if (again >= 0) {
-        const old = all[again] as Extract<DayChange, { type: "add" }>;
-        all[again] = { ...old, ...change, id: old.id };
+      const same = all.filter((a): a is Add => a.type === "add" && slug(a.title) === slug(change.title));
+      const earlier = same.filter((a) => !fresh.has(a.id));
+      const again = same.find((a) => samePlace(a, change)) ?? (earlier.length === 1 ? earlier[0] : undefined);
+      if (again) {
+        replace(again, { ...(hasPlace(change) ? withoutPlace(again) : again), ...change, id: again.id });
+        fresh.add(again.id);
         continue;
       }
       const base = `added-${slug(change.title)}`;
       const used = new Set([...taken, ...all.flatMap((a) => (a.type === "add" && a.id ? [a.id] : []))]);
       let id = base;
       for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+      fresh.add(id);
       all.push({ ...change, id });
       continue;
     }
-    const added = all.findIndex((a) => a.type === "add" && a.id === change.id);
-    if (added >= 0) {
-      const add = all[added] as Extract<DayChange, { type: "add" }>;
-      if (change.type === "drop") all.splice(added, 1);
-      else if (change.type === "resize") all[added] = { ...add, minutes: change.minutes };
+    const add = all.find((a): a is Add => a.type === "add" && a.id === change.id);
+    if (add) {
+      if (change.type === "drop") all = all.filter((a) => a !== add);
+      else if (change.type === "resize") replace(add, { ...add, minutes: change.minutes });
       else if (change.type === "move") {
-        const { start, part, after, before, ...rest } = add;
-        if (change.start !== undefined) all[added] = { ...rest, start: change.start };
-        else if (change.part) all[added] = { ...rest, part: change.part };
-        else if (change.after) all[added] = { ...rest, after: change.after };
-        else if (change.before) all[added] = { ...rest, before: change.before };
-        else if (change.shift && start !== undefined) all[added] = { ...rest, start: start + change.shift };
-        else all[added] = add;
+        const { type, id, shift, ...place } = change;
+        if (hasPlace(change)) replace(add, { ...withoutPlace(add), ...place });
+        else if (shift && add.start !== undefined) replace(add, { ...add, start: add.start + shift });
       }
       continue;
     }
-    const before = all.find((a) => a.type === "move" && a.id === change.id) as Extract<DayChange, { type: "move" }> | undefined;
-    all = all.filter((a) => a.type === "add" || a.id !== change.id || (change.type !== "drop" && change.type !== "keep" && a.type !== "drop" && a.type !== change.type));
-    if (change.type === "keep") continue;
-    if (change.type === "move" && change.shift && change.start === undefined && before) {
+    const before = all.find((a): a is Move => a.type === "move" && a.id === change.id);
+    // Moving and resizing go together; anything else replaces what was said before.
+    const together = change.type === "move" ? "resize" : change.type === "resize" ? "move" : null;
+    all = all.filter((a) => a.type === "add" || a.id !== change.id || a.type === together);
+    if (change.type === "move" && change.shift && !hasPlace(change) && before) {
       if (before.start !== undefined) {
         all.push({ type: "move", id: change.id, start: before.start + change.shift });
         continue;
@@ -150,19 +173,32 @@ class CannotPlace extends Error {
 type Attempt = { slots: Slot[]; removed: Set<string>; letGo: Set<string>; asked: Set<string>; displacedBy: Map<string, string>; tomorrow: string[] };
 
 function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: string): Attempt {
-  const from = Math.ceil(now / 5) * 5;
+  // The next day opened in the night starts when they wake.
+  const from = now < DAY_START ? DEFAULT_WAKE_MINUTES : Math.ceil(now / 5) * 5;
+  const checkStart = (change: DayChange, start: number) => {
+    if (start < now - JUST_NOW) throw new CannotPlace(change, `${spoken(start)} has gone. when instead?`);
+    if (start < DAY_START) throw new CannotPlace(change, "that's before you wake up. when instead?");
+  };
   let live = plan.commitments.filter((c) => !c.completed).map(slotOf);
-  const finished = plan.commitments.filter((c) => c.completed).map(slotOf);
+  let finished = plan.commitments.filter((c) => c.completed).map(slotOf);
+  /** Taken off for good; "after class" still means something when class is off. */
+  const gone: Slot[] = [];
+  /** Asked to stay put, and when that was said. */
+  const pinned = new Map<string, number>();
   const out: Attempt = { slots: [], removed: new Set(), letGo: new Set(), asked: new Set(), displacedBy: new Map(), tomorrow: [] };
   const meals = plan.timeline.filter((t) => t.kind === "meal").map((t) => ({ start: parseTimeToMinutes(t.startTime), end: parseTimeToMinutes(t.endTime) }));
   const exact: (Slot & { change: DayChange })[] = [];
-  const loose: (Near & { change: DayChange; c: Commitment; minutes: number })[] = [];
+  let loose: (Near & { change: DayChange; c: Commitment; minutes: number })[] = [];
 
   const target = (change: Exclude<DayChange, { type: "add" }>): Slot | null => {
     const done = finished.find((s) => s.c.id === change.id);
     if (done) {
-      if (change.type === "drop" && !isKept(done.c)) return null;
-      throw new CannotPlace(change, `${nameOf(done.c)} is already done for today.`);
+      if (isKept(done.c)) throw new CannotPlace(change, `${nameOf(done.c)} is already done for today.`);
+      if (change.type === "drop") return null;
+      if (isOnCalendar(done.c, plan)) throw new CannotPlace(change, `${nameOf(done.c)} is on your calendar, so i can't change it here.`);
+      // Let go earlier, and picked up again.
+      const { outcome, missReason, ...c } = done.c;
+      return { ...done, c: { ...c, completed: false } };
     }
     const slot = plan.commitments.find((c) => c.id === change.id);
     if (!slot) return null;
@@ -177,8 +213,9 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     const slot = target(change);
     if (!slot) continue;
     live = live.filter((s) => s.c.id !== slot.c.id);
-    if (change.mistake || !isPromise(slot.c, plan)) {
+    if (change.mistake || (!change.tomorrow && !isPromise(slot.c, plan))) {
       out.removed.add(slot.c.id);
+      gone.push(slot);
       continue;
     }
     out.letGo.add(slot.c.id);
@@ -192,6 +229,22 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
       ...(change.reason ? { missReason: change.reason } : {}),
     };
     finished.push({ ...slot, c });
+  }
+
+  for (const [at, change] of changes.entries()) {
+    if (change.type !== "keep") continue;
+    const done = finished.find((s) => s.c.id === change.id);
+    if (!done) {
+      pinned.set(change.id, at);
+      continue;
+    }
+    if (isKept(done.c)) continue;
+    const slot = target(change);
+    if (!slot) continue;
+    checkStart(change, slot.start);
+    finished = finished.filter((s) => s !== done);
+    out.asked.add(change.id);
+    exact.push({ ...slot, change });
   }
 
   // 2. What they named, lifted out so two things can swap places.
@@ -209,7 +262,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
       if (change.start !== undefined || change.shift) {
         start = change.start ?? slot.start + (change.shift ?? 0);
         timed = true;
-        if (start < now - JUST_NOW) throw new CannotPlace(change, `${spoken(start)} has gone. when instead?`);
+        checkStart(change, start);
       } else if (change.part || change.after || change.before) near = { part: change.part, after: change.after, before: change.before };
       else throw new CannotPlace(change, `when do you want ${nameOf(slot.c)}?`);
     } else if (!near) timed = true;
@@ -217,6 +270,10 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
   }
   for (const { slot, change, timed, near } of named.values()) {
     live = live.filter((s) => s.c.id !== slot.c.id);
+    if (finished.some((s) => s.c.id === slot.c.id)) {
+      if (!near) checkStart(change, slot.start);
+      finished = finished.filter((s) => s.c.id !== slot.c.id);
+    }
     out.asked.add(slot.c.id);
     if (near) loose.push({ change, c: slot.c, minutes: slot.end - slot.start, ...near });
     else if (timed) exact.push({ ...slot, change });
@@ -238,7 +295,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
       loose.push({ change, c, minutes, part: change.part, after: change.after, before: change.before });
       continue;
     }
-    if (change.start < now - JUST_NOW) throw new CannotPlace(change, `${spoken(change.start)} has gone. when instead?`);
+    checkStart(change, change.start);
     exact.push({ c, start: change.start, end: change.start + minutes, change });
   }
 
@@ -247,8 +304,13 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
   for (const { change, ...slot } of exact) {
     const name = nameOf(slot.c);
     if (slot.end > DAY_END) throw new CannotPlace(change, `there's no room for ${name} before the day ends. when instead?`);
-    const other = down.find((s) => overlaps(s, slot));
-    if (other) throw new CannotPlace(change, `${name} and ${nameOf(other.c)} land on each other. which one gives?`);
+    const other = exact.find((s) => down.some((d) => d.c === s.c) && overlaps(s, slot));
+    if (other) {
+      const question = `${name} and ${nameOf(other.c)} land on each other. which one gives?`;
+      throw new CannotPlace(change, question, [other.change, change].map((c) => ({ change: c, question })));
+    }
+    const stays = live.find((s) => (pinned.get(s.c.id) ?? -1) > changes.indexOf(change) && overlaps(s, slot));
+    if (stays) throw new CannotPlace(change, `${nameOf(stays.c)} stays at ${spoken(stays.start)}, so ${name} can't be at ${spoken(slot.start)}. when instead for ${name}?`);
     const firm = live.find((s) => (s.c.locked || s.c.id === activeId || isOnCalendar(s.c, plan)) && overlaps(s, slot));
     if (firm) {
       const what = nameOf(firm.c);
@@ -298,16 +360,37 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     out.displacedBy.set(s.c.id, nameOf(by.c));
   }
 
-  // 6. The rest takes the first space that fits.
-  for (const { change, c, minutes, part, after, before } of loose) {
-    const placed = (id?: string) => (id ? [...live, ...down, ...finished].find((s) => s.c.id === id) : undefined);
+  // 6. The rest takes the first space that fits, once what it goes next to has a place.
+  const asked = [...loose];
+  while (loose.length > 0) {
+    const waiting = new Map(loose.map((l) => [l.c.id, l]));
+    let next = loose.find((l) => !waiting.has(l.after ?? "") && !waiting.has(l.before ?? ""));
+    if (!next) {
+      // "a after b, b before a" says one thing twice. Anything else goes round in a circle.
+      const agreeing = loose.find((l) => l.before && waiting.get(l.before)?.after === l.c.id);
+      if (agreeing) next = { ...agreeing, before: undefined };
+      else {
+        const [a, b] = [loose[0], waiting.get(loose[0].after ?? loose[0].before ?? "") ?? loose[loose.length - 1]];
+        const question = `${nameOf(a.c)} and ${nameOf(b.c)} can't both come ${a.after ? "after" : "before"} each other. which one is first?`;
+        throw new CannotPlace(b.change, question, loose.map((l) => ({ change: l.change, question })));
+      }
+    }
+    const { change, c, minutes, part, after, before } = next;
+    loose = loose.filter((l) => l.c.id !== c.id);
+    const placed = (id?: string) => (id ? [...live, ...down, ...finished, ...gone].find((s) => s.c.id === id) : undefined);
     const [behind, ahead] = [placed(after), placed(before)];
+    if ((after && !behind) || (before && !ahead)) throw new CannotPlace(change, `when do you want ${nameOf(c)}?`);
     const [low, high] = part ? PARTS[part] : [behind?.end ?? 0, ahead?.start ?? LATEST];
     const first = Math.max(from, low);
     const start = free(minutes, first, Math.max(first, high), ahead ? high - minutes : first);
     if (start === null) {
       const where = part ? `in the ${part}` : ahead ? `before ${nameOf(ahead.c)}` : behind ? `after ${nameOf(behind.c)}` : "today";
-      throw new CannotPlace(change, `there's no room for ${nameOf(c)} ${where}. what gives, or how long do you really need?`);
+      const question = `there's no room for ${nameOf(c)} ${where}. what gives, or how long do you really need?`;
+      throw new CannotPlace(change, question, [
+        { change, question },
+        ...exact.map((e) => ({ change: e.change, question: `there's no room left for ${nameOf(c)} if ${nameOf(e.c)} is at ${spoken(e.start)}. which one gives?` })),
+        ...asked.filter((l) => l.change !== change).map((l) => ({ change: l.change, question: `there's no room for both ${nameOf(c)} and ${nameOf(l.c)}. which one gives?` })),
+      ]);
     }
     down.push({ c, start, end: start + minutes });
   }
@@ -353,6 +436,8 @@ function newestToGive(plan: TodayPlan, wanted: DayChange[], problem: CannotPlace
       return option;
     } catch (e) {
       if (!(e instanceof CannotPlace)) throw e;
+      // Something else is wrong too, and gets its own turn.
+      if (e.question !== problem.question) return option;
     }
   }
   return problem;
@@ -388,7 +473,7 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
     const row = { id: c.id, name: nameOf(c), time: span(c) };
     if (result.removed.has(c.id)) rows.push({ kind: "removed", ...row });
     else if (result.letGo.has(c.id)) rows.push({ kind: "let_go", ...row });
-    else if (!was) rows.push({ kind: "added", ...row });
+    else if (!was || (was.completed && !c.completed)) rows.push({ kind: "added", ...row });
     else if (span(was) !== span(c)) {
       rows.push({ kind: "changed", ...row, was: was.startTime === c.startTime ? `until ${was.endTime}` : was.startTime, ...(result.asked.has(c.id) ? {} : { madeRoom: true }) });
     }
@@ -432,9 +517,9 @@ export function cardLines(placed: Placed): { mark: "+" | "~" | "–"; name: stri
       case "changed":
         return { mark: "~", name: r.name, time: short(r.time), was: short(r.was ?? "") };
       case "let_go":
-        return { mark: "–", name: r.name, time: "let go" };
+        return { mark: "–", name: r.name, time: "let go", was: short(r.time.split(" – ")[0]) };
       case "removed":
-        return { mark: "–", name: r.name, time: "removed" };
+        return { mark: "–", name: r.name, time: "removed", was: short(r.time.split(" – ")[0]) };
     }
   });
 }

@@ -102,6 +102,9 @@ export function keepSupportedClaims(reply: string, sources: string[]): string {
     .trim();
 }
 
+/** There is no card to look at when nothing changes. */
+const POINTS_AT_CARD = /\b(?:have|take) (?:a|another) look\b|\blook at this\b/i;
+
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTurn | null {
@@ -119,10 +122,13 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
   const inDanger = soundsLikeDanger(theirs);
   const unwell = soundsUnwell(theirs);
   const { planned } = input;
-  const { changes, ask } = planned && !inDanger ? readChanges(o.changes, planned, [input.text, heard, seen, ...said].join("\n")) : { changes: [], ask: "" };
+  // Their day waits only while they are saying it, not for the rest of the chat.
+  const inDangerNow = soundsLikeDanger([input.text, heard].join("\n"));
+  const { changes, ask } = planned && !inDangerNow ? readChanges(o.changes, planned, [input.text, heard, seen, ...said].join("\n")) : { changes: [], ask: "" };
   const sources = [...(unwell ? [] : input.evidence), ...told, ...said, input.text, heard, seen, day];
   let reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), planned ? [...sources, ...plannedSources(planned)] : sources);
-  if (planned && !inDanger) reply = keepKnownTimes(reply, planned, changes, sources.join("\n"));
+  if (planned && inDangerNow) reply = reply.split(/(?<=[.!?])\s+/).filter((s) => !POINTS_AT_CARD.test(s)).join(" ") || "i'm here, and i'm glad you told me.";
+  else if (planned) reply = keepKnownTimes(reply, planned, changes, sources.join("\n"));
   if (!text(o.reply) && !day && !heard && changes.length === 0) return null;
   if (changes.length > 0 && !reply) reply = "have a look at this.";
   reply = withQuestion(reply, ask || null);

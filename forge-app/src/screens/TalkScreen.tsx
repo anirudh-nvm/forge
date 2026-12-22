@@ -17,6 +17,7 @@ import { placeChanges } from "../day/PlaceChanges";
 import { useMentorChat } from "../hooks/useMentorChat";
 import type { Attachment } from "../media/Attachments";
 import { answerOffline, type PlannedDay } from "../mentor/MentorChanges";
+import { soundsLikeDanger } from "../mentor/ToldMemory";
 import type { MissReason } from "../types/commitment";
 import { dayMinutesNow } from "../utils/timeUtils";
 
@@ -52,8 +53,11 @@ export default function TalkScreen() {
     () => (todayPlan && changes.length > 0 ? placeChanges(todayPlan, changes, now, activeId) : null),
     [todayPlan, changes, now, activeId]
   );
-  const showCard = !!placed && !chat.thinking && (placed.rows.length > 0 || !!placed.question);
-  const unsaved = !!placed && placed.rows.length > 0 && !saving;
+  /** The day can wait while they are saying something like that. */
+  const last = [...chat.messages].reverse().find((m) => m.role === "user");
+  const dayCanWait = !!last && soundsLikeDanger(last.text);
+  const showCard = !!placed && !chat.thinking && !dayCanWait && (placed.rows.length > 0 || !!placed.question);
+  const unsaved = !!placed && placed.rows.length > 0 && !saving && !dayCanWait;
 
   usePreventRemove(unsaved, ({ data }) => {
     Alert.alert("leave without updating today?", undefined, [

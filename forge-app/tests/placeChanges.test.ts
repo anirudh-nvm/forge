@@ -206,7 +206,7 @@ describe("changing their mind", () => {
   const merge = (...steps: DayChange[][]) => steps.reduce((sum, next) => mergeChanges(sum, next), [] as DayChange[]);
   it("keeps only the last word on each thing", () => {
     expect(merge([{ type: "drop", id: "gym" }], [{ type: "move", id: "gym", start: 1200 }])).toEqual([{ type: "move", id: "gym", start: 1200 }]);
-    expect(merge([{ type: "drop", id: "gym" }], [{ type: "keep", id: "gym" }])).toEqual([]);
+    expect(merge([{ type: "drop", id: "gym" }], [{ type: "keep", id: "gym" }])).toEqual([{ type: "keep", id: "gym" }]);
     expect(merge([{ type: "move", id: "gym", start: 1200 }], [{ type: "drop", id: "gym" }])).toEqual([{ type: "drop", id: "gym" }]);
     expect(merge([{ type: "move", id: "gym", start: 1200 }], [{ type: "move", id: "gym", shift: 30 }])).toEqual([{ type: "move", id: "gym", start: 1230 }]);
     expect(merge([{ type: "resize", id: "dsa", minutes: 60 }], [{ type: "move", id: "dsa", start: 1200 }])).toHaveLength(2);
@@ -233,7 +233,7 @@ it("writes the card", () => {
   const placed = place([{ type: "add", title: "groceries", minutes: 30 }, { type: "add", title: "dinner", start: 1200 }, { type: "drop", id: "gym" }]);
   expect(cardLines(placed)).toEqual([
     { mark: "+", name: "groceries", time: "3:10 – 3:40" },
-    { mark: "–", name: "gym", time: "let go" },
+    { mark: "–", name: "gym", time: "let go", was: "6:00" },
     { mark: "~", name: "dsa", time: "6:00 – 8:00", was: "7:00" },
     { mark: "+", name: "dinner", time: "8:00 – 9:00" },
   ]);
@@ -242,6 +242,8 @@ it("writes the card", () => {
 it("shows the old end when only the length changed", () => {
   expect(cardLines(place([{ type: "resize", id: "dsa", minutes: 60 }]))).toEqual([{ mark: "~", name: "dsa", time: "7:00 – 8:00", was: "until 9:00" }]);
 });
+
+const row0 = (placed: ReturnType<typeof placeChanges>, id: string) => placed.rows.find((r) => r.id === id);
 
 it("never loses, overlaps or rewrites anything, on 500 random days", () => {
   let seed = 7;
@@ -281,7 +283,8 @@ it("never loses, overlaps or rewrites anything, on 500 random days", () => {
     for (const c of before.commitments) {
       const after = placed.plan.commitments.find((x) => x.id === c.id);
       expect(!!after || placed.rows.some((r) => r.id === c.id && r.kind === "removed")).toBe(true);
-      if (c.completed || c.id === activeId || c.id.startsWith("cal-")) expect(after).toEqual(c);
+      const reopened = row0(placed, c.id)?.kind === "added";
+      if ((c.completed && !reopened) || c.id === activeId || c.id.startsWith("cal-")) expect(after).toEqual(c);
       const row = placed.rows.find((r) => r.id === c.id);
       if (after && !row) expect(after).toEqual(c);
       if (row?.kind === "changed" && after!.startTime !== c.startTime) expect(parseTimeToMinutes(after!.startTime)).toBeGreaterThanOrEqual(now - 5);

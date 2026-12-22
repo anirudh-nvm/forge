@@ -464,6 +464,9 @@ export function ForgeProvider({ children }: { children: ReactNode }) {
     setTodayPlan(plan);
     if (nextSession !== session) setCurrentSession(nextSession);
 
+    // Picked up again after being let go.
+    const open = new Set(plan.commitments.filter((c) => !c.completed).map((c) => c.id));
+    setCompletedCommitments((prev) => (prev.some((id) => open.has(id)) ? prev.filter((id) => !open.has(id)) : prev));
     const gone = letGo(before, plan);
     if (gone.length > 0) {
       setTrustScore((score) => gone.reduce((sum, g) => updateTrustScore(sum, g.commitment.id, g.outcome, g.commitment.locked), score));
