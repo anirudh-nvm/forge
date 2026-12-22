@@ -214,3 +214,15 @@ export function dropExpired(list: ToldMemory[], today: string): ToldMemory[] {
 export function memoryLines(saved: ToldMemory[]): string[] {
   return saved.map((m, i) => `m${i + 1} | ${m.kind} | ${describeMemory(m)} | told you ${shortDate(m.toldOn)}`);
 }
+
+/** Storage can hold anything; only believe what looks like a memory. */
+export function isToldMemory(v: unknown): v is ToldMemory {
+  if (!v || typeof v !== "object") return false;
+  const m = v as Record<string, unknown>;
+  return (
+    [m.id, m.note, m.quote].every((s) => typeof s === "string") &&
+    MEMORY_KINDS.some((k) => k === m.kind) &&
+    isRealDate(m.toldOn) &&
+    (m.on === undefined || isRealDate(m.on))
+  );
+}

@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isToldMemory, type ToldMemory } from "../mentor/ToldMemory";
 import type { TodayPlan, TrustScore, Session } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import type { DayArchive } from "../engine/LifecycleEngine";
@@ -69,6 +70,7 @@ const KEYS = {
   ONBOARDING_COMPLETE: "forge:onboarding_complete",
   OBSERVATIONS: "forge:observations",
   OBSERVATION_MEMORY: "forge:observation_memory",
+  TOLD_MEMORIES: "forge:told_memories",
   WAKE_MINUTES: "forge:wake_minutes",
   REFLECTION_MEMORY: "forge:reflection_memory",
   STABLE_MEMORY: "forge:stable_memory",
@@ -202,6 +204,22 @@ export class StorageEngine {
 
   static async saveObservationMemory(memory: ObservationMemory): Promise<void> {
     await AsyncStorage.setItem(KEYS.OBSERVATION_MEMORY, JSON.stringify(memory));
+  }
+
+  /** What the user told Forge about themselves. Damaged data loads as nothing. */
+  static async loadToldMemories(): Promise<ToldMemory[]> {
+    const data = await AsyncStorage.getItem(KEYS.TOLD_MEMORIES);
+    if (!data) return [];
+    try {
+      const list: unknown = JSON.parse(data);
+      return Array.isArray(list) ? list.filter(isToldMemory) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static async saveToldMemories(list: ToldMemory[]): Promise<void> {
+    await AsyncStorage.setItem(KEYS.TOLD_MEMORIES, JSON.stringify(list));
   }
 
   /** When the user usually wakes up, in minutes after midnight; null until they've said. */
