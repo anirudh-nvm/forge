@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
@@ -8,7 +8,6 @@ import type { RootStackParamList } from "@/types/navigation";
 import { inviteCode } from "../../ai/InviteCode";
 import { Colors } from "../../constants/colors";
 import { FontFamily, Typography } from "../../constants/typography";
-import FadeInView from "../../components/ui/FadeInView";
 
 const PROBLEM = {
   unknown: "i don't know that code. check it and try again.",
@@ -21,6 +20,7 @@ export default function OnboardingCode() {
   const { params } = useRoute<RouteProp<RootStackParamList, "OnboardingCode">>();
   const [typed, setTyped] = useState("");
   const [checking, setChecking] = useState(false);
+  const scroll = useRef<ScrollView>(null);
   const [problem, setProblem] = useState<keyof typeof PROBLEM | null>(null);
   const cannotSend = checking || typed.trim().length === 0;
 
@@ -41,36 +41,39 @@ export default function OnboardingCode() {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <FadeInView delay={100}>
-            <Text style={styles.question} accessibilityRole="header">
-              do you have an invite code?
-            </Text>
-          </FadeInView>
-          <FadeInView delay={200}>
-            <TextInput
-              style={styles.input}
-              value={typed}
-              onChangeText={(text) => {
-                setTyped(text);
-                setProblem(null);
-              }}
-              placeholder="forge-0000-0000"
-              placeholderTextColor={Colors.muted}
-              accessibilityLabel="invite code"
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={60}
-              returnKeyType="done"
-              onSubmitEditing={handleContinue}
-            />
-            <Text style={styles.problem} accessibilityLiveRegion="polite">
-              {problem ? PROBLEM[problem] : " "}
-            </Text>
-          </FadeInView>
+        <ScrollView
+          ref={scroll}
+          // With large text the reason would sit under the button.
+          onContentSizeChange={() => problem && scroll.current?.scrollToEnd()}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* No fade: with the keyboard opening at the same time it can stay invisible. */}
+          <Text style={styles.question} accessibilityRole="header">
+            do you have an invite code?
+          </Text>
+          <TextInput
+            style={styles.input}
+            // No value: writing it back while someone types quickly drops letters.
+            onChangeText={(text) => {
+              setTyped(text);
+              setProblem(null);
+            }}
+            placeholder="forge-0000-0000"
+            placeholderTextColor={Colors.muted}
+            accessibilityLabel="invite code"
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={60}
+            returnKeyType="done"
+            onSubmitEditing={handleContinue}
+          />
+          <Text style={styles.problem} accessibilityLiveRegion="polite">
+            {problem ? PROBLEM[problem] : " "}
+          </Text>
         </ScrollView>
         <View style={styles.footer}>
           <Pressable

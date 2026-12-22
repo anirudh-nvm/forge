@@ -53,3 +53,10 @@ Every extracted item carries `source: "user" | "memory" | "assumption" | "schedu
 
 UI shows: "I scheduled DSA after lunch because you asked for it after lunch." (source: user)
 Not: "I scheduled DSA after lunch." (no source)
+
+## The AI key and the server
+
+- No AI key goes in the app, ever. Anything with `EXPO_PUBLIC_` can be read by anyone who has the app. `npm run check:keys` builds the app and searches it.
+- The app reaches the AI only through Forge's server (`/server`), with an invite code.
+- The server never reads, stores or logs what people say.
+- When the AI can't answer, someone who sounds in danger gets words of care. Never a schedule, and never a message about codes or limits.
