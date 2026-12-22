@@ -10,9 +10,9 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "infoPlist": {
-        "NSCameraUsageDescription": "Forge needs camera access to scan your class schedule.",
-        "NSMicrophoneUsageDescription": "Forge needs microphone access for voice input.",
-        "NSPhotoLibraryUsageDescription": "Forge needs photo access to import your schedule.",
+        "NSCameraUsageDescription": "Forge uses the camera when you want to show it something, like your timetable.",
+        "NSMicrophoneUsageDescription": "Forge uses the microphone when you talk to it or record a video.",
+        "NSPhotoLibraryUsageDescription": "Forge opens the photos and videos you choose to show it.",
         "NSCalendarsUsageDescription": "Forge reads your calendar to detect fixed events like college and meetings.",
         "NSCalendarsFullAccessUsageDescription": "Forge reads your calendar to detect fixed events like college and meetings.",
         "NSRemindersUsageDescription": "Forge uses reminders to keep your schedule on track."

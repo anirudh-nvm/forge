@@ -363,6 +363,12 @@ function scoreSlot(
 ): number {
   let score = 0;
 
+  // "In the evening" means starting then, not a 3:30 slot that runs past 5.
+  // A strong preference, not a rule, so a full evening doesn't drop the task.
+  if (slotStart < ANCHOR_TIMES.evening && task.constraints.some((c) => c.type === "evening")) {
+    score -= 200;
+  }
+
   // +40 if after a related fixed event
   for (const event of occupied) {
     if (Math.abs(slotStart - event.end) < 0.5) {

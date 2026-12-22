@@ -210,6 +210,9 @@ export class AIClient {
   }
 
   private keyFor(kind: "chat" | "json", params: ChatParams): string {
+    // Two photos sent with the same words are different requests, and hashing
+    // megabytes on the phone is slow. Attachments are never cached.
+    if (params.messages.some((m) => m.media?.length)) return "";
     const content = params.messages
       .map((m) => `${m.role}:${m.content}`)
       .join("|");

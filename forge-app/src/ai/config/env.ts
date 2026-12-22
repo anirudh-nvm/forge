@@ -17,6 +17,7 @@ export interface ForgeAIConfig {
   geminiApiKey?: string;
   openaiApiKey?: string;
   geminiModel?: string;
+  geminiFastModel?: string;
   openaiModel?: string;
   /** Enables the Developer AI Panel (long-press the Forge logo). */
   devPanel: boolean;
@@ -38,6 +39,7 @@ export function getAIConfig(): ForgeAIConfig {
     geminiApiKey: nonEmpty(process.env.EXPO_PUBLIC_GEMINI_API_KEY),
     openaiApiKey: nonEmpty(process.env.EXPO_PUBLIC_OPENAI_API_KEY),
     geminiModel: nonEmpty(process.env.EXPO_PUBLIC_GEMINI_MODEL),
+    geminiFastModel: nonEmpty(process.env.EXPO_PUBLIC_GEMINI_FAST_MODEL),
     openaiModel: nonEmpty(process.env.EXPO_PUBLIC_OPENAI_MODEL),
     devPanel: process.env.EXPO_PUBLIC_AI_DEV_PANEL === "true",
   };

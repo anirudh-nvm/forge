@@ -1,0 +1,133 @@
+import type { AIClient } from "../AIClient";
+import type { MediaPart } from "../types/AIResponse";
+import { buildMentorConversationPrompt, type MentorConversationContext } from "../prompts/MentorConversationPrompt";
+import { jsonWithRetry } from "../RetryEngine";
+import { classifyError, type GracefulFailure } from "../GracefulFailure";
+import { Logger } from "../debug/Logger";
+
+export type MentorTurn = {
+  /** What was said out loud, word for word. */
+  heard: string;
+  /** What the photo or video showed. */
+  seen: string;
+  reply: string;
+  /** Today in plain words, for the user to confirm before the planner gets it. */
+  day: string;
+};
+
+export type MentorTurnResult = { ok: true; turn: MentorTurn } | { ok: false; failure: GracefulFailure };
+
+export type MentorTurnInput = Omit<MentorConversationContext, "attached"> & { media: MediaPart[] };
+
+const HISTORY_LINES = 12;
+
+export function kindOf(mimeType: string): "audio" | "image" | "video" {
+  if (mimeType.startsWith("audio/")) return "audio";
+  return mimeType.startsWith("video/") ? "video" : "image";
+}
+
+/** Counts a mentor could quote as fact: "2 of 7", "3 out of your last 5", "40%", "4 times". */
+const CLAIM = /\b\d+\s+(?:out\s+)?of\s+(?:\w+\s+){0,3}?\d+\b|\b\d+\s?%|\b(?:\d+\s+times|times\s+\d+)\b/gi;
+/** Placing something in the past: true only if a source says the same. */
+const PAST_TIME = /\b(?:yesterday|last (?:night|week|month|time|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|past (?:week|month|few \w+)|(?:few|couple of) (?:days|weeks) ago|both times|every time|lately|recently)\b/gi;
+/** Telling the user what they did or said. */
+const PAST_ACT = /\byou(?:'ve| have| had)?(?: \w+ly| also| already| just)? (?:kept|keep|missed|skipped|tried|said|told|mentioned|promised|finished|completed|dropped|did|didn't|haven't|planned|failed|gave|managed)\b/i;
+
+const NUMBER_WORDS: Record<string, string> = {
+  once: "1 times", twice: "2 times", one: "1", two: "2", three: "3", four: "4", five: "5",
+  six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
+};
+const NOT_A_TOPIC = new Set(
+  ("the and for you your that this too with was were are not have had has but all out why what when how want try time times " +
+    "yesterday last night week weeks month both every lately recently said told kept keep missed skipped tried mentioned promised " +
+    "finished completed dropped did planned failed gave managed again same really just did today tonight morning afternoon evening " +
+    "four from they them their because been what's it's you've didn't haven't").split(" ")
+);
+
+const plain = (s: string) =>
+  s.toLowerCase().replace(/’/g, "'").replace(/\b(once|twice|one|two|three|four|five|six|seven|eight|nine|ten)\b/g, (w) => NUMBER_WORDS[w]);
+const topics = (s: string) => (s.match(/[a-z][a-z']{2,}/g) ?? []).filter((w) => !NOT_A_TOPIC.has(w));
+
+/**
+ * Drop any sentence about the user's past that isn't backed by the evidence or
+ * by their own words: a count, a time, or "you skipped...", each needs a source
+ * about the same thing. A mentor who makes up your history is worse than a
+ * quiet one, and a prompt alone does not stop it.
+ */
+export function keepSupportedClaims(reply: string, sources: string[]): string {
+  const known = sources.map(plain).map((source) => ({
+    source,
+    numbers: new Set(source.match(/\d+/g) ?? []),
+    topics: new Set(topics(source)),
+  }));
+  return reply
+    .split(/(?<=[.!?])\s+/)
+    .filter((original) => {
+      const sentence = plain(original);
+      const counts = sentence.match(CLAIM) ?? [];
+      const times = sentence.match(PAST_TIME) ?? [];
+      if (counts.length === 0 && times.length === 0 && !PAST_ACT.test(sentence)) return true;
+      const about = topics(sentence);
+      return known.some(
+        (k) =>
+          about.some((t) => k.topics.has(t)) &&
+          times.every((t) => k.source.includes(t)) &&
+          counts.every((c) => (c.match(/\d+/g) ?? []).every((n) => k.numbers.has(n)))
+      );
+    })
+    .join(" ")
+    .trim();
+}
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTurn | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const kinds = input.media.map((m) => kindOf(m.mimeType));
+  // The model sometimes "sees" things in a voice note. Only believe a sense it had.
+  const heard = kinds.some((k) => k !== "image") ? text(o.heard) : "";
+  const seen = kinds.some((k) => k !== "audio") ? text(o.seen) : "";
+  const day = text(o.day);
+  const said = input.history.filter((m) => m.role === "user").map((m) => m.text);
+  const reply = keepSupportedClaims(text(o.reply), [...input.evidence, ...said, input.text, heard, seen, day]);
+  if (!reply && !day && !heard) return null;
+  return { heard, seen, day, reply: reply || (day ? "here's what i have for today." : "i hear you. tell me more.") };
+}
+
+export function createMentorConversationService(client: AIClient) {
+  async function respond(input: MentorTurnInput): Promise<MentorTurnResult> {
+    const { media, ...ctx } = input;
+    const { system, user } = buildMentorConversationPrompt({
+      ...ctx,
+      history: ctx.history.slice(-HISTORY_LINES),
+      attached: media.map((m) => kindOf(m.mimeType)),
+    });
+    try {
+      const result = await jsonWithRetry<unknown>(
+        client,
+        {
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user, media },
+          ],
+          temperature: 0.5,
+          maxTokens: 2048,
+          operation: "mentor",
+          fast: true,
+        },
+        { maxAttempts: 2 }
+      );
+      const turn = parseMentorTurn(result.data, input);
+      if (turn) return { ok: true, turn };
+      return { ok: false, failure: classifyError(new Error("empty mentor turn")) };
+    } catch (e) {
+      const failure = classifyError(e);
+      Logger.warn(`[mentor] turn failed (${failure.kind})`);
+      return { ok: false, failure };
+    }
+  }
+  return { respond };
+}
+
+export type MentorConversationService = ReturnType<typeof createMentorConversationService>;

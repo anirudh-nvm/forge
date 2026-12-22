@@ -2,31 +2,35 @@ import { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
-  TextInput,
   StyleSheet,
   Pressable,
   KeyboardAvoidingView,
   Platform,
   Alert,
-  Image,
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/types/navigation";
-import * as ImagePicker from "expo-image-picker";
-import {
-  useAudioRecorder,
-  useAudioRecorderState,
-  RecordingPresets,
-  AudioModule,
-  setAudioModeAsync,
-} from "expo-audio";
-
 import { Colors } from "../constants/colors";
 import { FontFamily, Typography } from "../constants/typography";
 import FadeInView from "../components/ui/FadeInView";
+import Composer from "../components/conversation/Composer";
+import MessageBubble, { type ChatMessage } from "../components/conversation/MessageBubble";
+import TypingIndicator from "../components/conversation/TypingIndicator";
+import { useConversation } from "../ai/ConversationProvider";
+import type { MentorTurnResult } from "../ai/services/MentorConversationService";
+import { loadMentorEvidence } from "../mentor/MentorEvidence";
+import type { MentorPersonality } from "../onboarding/OnboardingTypes";
+import type { MediaPart } from "../ai/types/AIResponse";
+import {
+  AttachmentTooLargeError,
+  MAX_VIDEO_SECONDS,
+  discardVoiceNote,
+  readAttachments,
+  type Attachment,
+} from "../media/Attachments";
 import ChatMemorySurface, { type MemoryInsight } from "../components/intelligence/ChatMemorySurface";
 import ChatPredictionSurface from "../components/intelligence/ChatPredictionSurface";
 import HigherSelfSurface from "../components/intelligence/HigherSelfSurface";
@@ -44,8 +48,8 @@ import {
   getEnergyResponse,
 } from "../ai/ConversationThreadEngine";
 import { buildChatMemoryContext } from "../ai/ChatMemoryContext";
-import { buildPredictionContext, formatPredictionsForLLM } from "../ai/PredictionContext";
-import { buildHigherSelfChatContext, type HigherSelfChatContext } from "../ai/HigherSelfContext";
+import { buildPredictionContext } from "../ai/PredictionContext";
+import { buildHigherSelfChatContext } from "../ai/HigherSelfContext";
 import type { Prediction } from "../memory/PredictionEngine";
 import type { HigherSelfMessage } from "../memory/HigherSelf";
 import { carryOverQuestion, carryOverText, stillCarried, type CarriedPromise } from "../day/CarryOver";
@@ -69,11 +73,6 @@ function learningChoiceLabels(prompt: LearningPrompt): [string, string] {
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Conversation">;
 
-type ChatMessage = {
-  role: "user" | "forge";
-  text: string;
-};
-
 type ArrivalPhase =
   | "greeting"
   | "energy_ask"
@@ -85,9 +84,7 @@ type ArrivalPhase =
   | "carry_ask"
   | "learn_ask"
   | "planning_ask"
-  | "input"
-  | "planning_complete"
-  | "ready";
+  | "planning_complete";
 
 const WAKE_OPTIONS = [6 * 60, 7 * 60, 8 * 60, 9 * 60, 10 * 60];
 
@@ -100,11 +97,18 @@ const ENERGY_OPTIONS: { label: string; level: EnergyLevel }[] = [
 
 export default function ConversationScreen() {
   const navigation = useNavigation<Nav>();
-  const { generateTodayPlan, startNextDayEarly, userName, lifeDirection, setLifeDirection } = useForge();
+  const { generateTodayPlan, startNextDayEarly, userName, lifeDirection, setLifeDirection, priorities } = useForge();
+  const { converse, canAttach } = useConversation();
   const [phase, setPhase] = useState<ArrivalPhase>("greeting");
   const [inputText, setInputText] = useState("");
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [recordedUri, setRecordedUri] = useState<string | null>(null);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  // Today as understood so far. Nothing is planned until the user says so.
+  const [day, setDay] = useState("");
+  // A voice note that didn't get through, kept so it needn't be said twice.
+  const [unheard, setUnheard] = useState<Attachment | null>(null);
+  const [mentorHasSpoken, setMentorHasSpoken] = useState(false);
+  const [energy, setEnergy] = useState<EnergyLevel | undefined>(undefined);
+  const [personality, setPersonality] = useState<MentorPersonality>("mentor");
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [isClarifying, setIsClarifying] = useState(false);
   const [pendingContext, setPendingContext] = useState("");
@@ -132,16 +136,8 @@ export default function ConversationScreen() {
   const startAtRef = useRef<Date | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
 
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(audioRecorder);
-
   useEffect(() => {
     (async () => {
-      const status = await AudioModule.requestRecordingPermissionsAsync();
-      if (!status.granted) {
-        Alert.alert("Permission needed", "Microphone access is required for voice input.");
-      }
-
       const thread = createThread();
       await saveThread(thread);
 
@@ -149,6 +145,8 @@ export default function ConversationScreen() {
       setCarried(owed);
       carriedRef.current = owed;
       setWakeMinutes(await StorageEngine.loadWakeMinutes().catch(() => null));
+      const chosen = await StorageEngine.loadPersonality().catch(() => null);
+      if (chosen) setPersonality(chosen);
       const profile = await StorageEngine.loadUserProfile().catch(() => null);
       if (profile?.lifeSeason) setDirectionSuggestions(DIRECTION_SUGGESTIONS[profile.lifeSeason]);
       const skippedAt = await StorageEngine.loadDirectionSkippedAt().catch(() => null);
@@ -198,14 +196,14 @@ export default function ConversationScreen() {
       phase === "energy_ack" ||
       phase === "yesterday_ref" ||
       phase === "planning_ask" ||
-      phase === "planning_complete" ||
-      phase === "ready"
+      phase === "planning_complete"
     ) {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }
   }, [phase, chatHistory]);
 
   const handleEnergySelect = async (level: EnergyLevel, label: string) => {
+    setEnergy(level);
     await updateThreadEnergy({
       level,
       source: "self_report",
@@ -384,97 +382,113 @@ export default function ConversationScreen() {
     askAboutDirection();
   };
 
-  const handleSend = async () => {
+  const say = (text: string) => setChatHistory((prev) => [...prev, { role: "forge", text }]);
+
+  const planDay = async (text: string) => {
+    // Checked against everything said so far, so a follow-up message can't re-add it.
+    const stillOwed = stillCarried(carryAccepted, text);
+    const fullContext = [stillOwed.length > 0 ? carryOverText(stillOwed) : "", text].filter(Boolean).join("\n");
+
+    setIsUpdating(true);
+    try {
+      const result = await generateTodayPlan(fullContext, startAt ? { startAt } : undefined);
+      const hasCommitments = result.todayPlan.commitments.length > 0;
+
+      // Nothing to plan yet: ask, instead of opening an empty day.
+      if (!hasCommitments) {
+        say(result.todayPlan.greeting);
+        setPendingContext(text);
+        setIsClarifying(true);
+        return;
+      }
+      await updateThreadStatus("planning");
+      setIsClarifying(false);
+      setPhase("planning_complete");
+      say("alright. here's how it fits.");
+      // Today opens on the draft, where nothing starts until they say it looks good.
+      setTimeout(() => navigation.navigate("Today"), 900);
+    } catch {
+      say("i couldn't put that together. try once more?");
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleSend = async (attachments: Attachment[]) => {
+    if (isUpdating) return;
+    const typed = inputText.trim();
     if (phase === "direction_ask") {
-      if (inputText.trim()) await handleDirection(inputText);
+      if (typed) await handleDirection(typed);
       return;
     }
-    if (!inputText.trim() && !selectedImage && !recordedUri) return;
+    if (!typed && attachments.length === 0) return;
 
-    const userMessage = inputText.trim();
-    // Checked against everything said so far, so a follow-up message can't re-add it.
-    const stillOwed = stillCarried(carryAccepted, `${pendingContext ?? ""} ${userMessage}`);
-    const fullContext = [stillOwed.length > 0 ? carryOverText(stillOwed) : "", pendingContext, userMessage]
-      .filter(Boolean)
-      .join("\n");
-
+    const history = chatHistory;
+    const mine: ChatMessage = { role: "user", text: typed, attachments };
     setInputText("");
-    setSelectedImage(null);
-    setRecordedUri(null);
+    setAttachment(null);
+    setChatHistory([...history, mine]);
+
+    if (isClarifying && attachments.length === 0) {
+      await planDay(`${pendingContext}\n${typed}`);
+      return;
+    }
+
+    // Couldn't take the attachment in: put everything back so nothing is lost.
+    const giveBack = (reason: string) => {
+      setChatHistory([...history, { role: "forge", text: reason }]);
+      setInputText(typed);
+      setAttachment(attachments.find((a) => a.kind !== "audio") ?? null);
+      setUnheard(attachments.find((a) => a.kind === "audio") ?? null);
+    };
+    setUnheard(null);
+
     setIsUpdating(true);
-
-    setChatHistory((prev) => [...prev, { role: "user", text: userMessage }]);
-
-    const result = await generateTodayPlan(fullContext, startAt ? { startAt } : undefined);
-    setIsUpdating(false);
-
-    const hasCommitments = result.todayPlan.commitments.length > 0;
-    const isClarification = !hasCommitments && result.todayPlan.greeting.includes("?");
-
-    if (isClarification) {
-      setChatHistory((prev) => [
-        ...prev,
-        { role: "forge", text: result.todayPlan.greeting },
-      ]);
-      setPendingContext(fullContext);
-      setIsClarifying(true);
-    } else {
-      await updateThreadStatus("planning");
-      setPhase("planning_complete");
-      setChatHistory((prev) => [
-        ...prev,
-        { role: "forge", text: "alright. i think we've got a good day here." },
-      ]);
-
-      setTimeout(() => {
-        setPhase("ready");
-        setChatHistory((prev) => [...prev, { role: "forge", text: "ready?" }]);
-      }, 1500);
+    let result: MentorTurnResult;
+    try {
+      const media: MediaPart[] = await readAttachments(attachments);
+      result = await converse({
+        text: typed,
+        media,
+        history,
+        daySoFar: day || (isClarifying ? pendingContext : ""),
+        evidence: await loadMentorEvidence(lifeDirection, priorities).catch(() => []),
+        name: userName || undefined,
+        energy,
+        personality,
+        now: startAt ?? new Date(),
+      });
+    } catch (e) {
+      giveBack(
+        e instanceof AttachmentTooLargeError
+          ? `that's too big for me to take in. try something under ${MAX_VIDEO_SECONDS} seconds.`
+          : "i couldn't open that. try again?"
+      );
+      return;
+    } finally {
+      setIsUpdating(false);
     }
-  };
 
-  const handleReady = () => {
-    navigation.navigate("Today");
-  };
-
-  const handleImagePick = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      setSelectedImage(result.assets[0].uri);
+    if (!result.ok) {
+      // Words alone don't need the mentor: the planner on the phone reads them.
+      if (attachments.length === 0) await planDay([day, typed].filter(Boolean).join("\n"));
+      else giveBack("i couldn't take that in just now. it's still here, so try again in a moment, or type it.");
+      return;
     }
+
+    const { heard, reply, day: understood } = result.turn;
+    attachments.forEach(discardVoiceNote);
+    setChatHistory([
+      ...history,
+      { ...mine, text: [typed, heard].filter(Boolean).join("\n") },
+      { role: "forge", text: reply },
+    ]);
+    setDay(understood);
+    setMentorHasSpoken(true);
   };
 
-  const handleCameraCapture = async () => {
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      setSelectedImage(result.assets[0].uri);
-    }
-  };
-
-  const startRecording = async () => {
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-    await audioRecorder.prepareToRecordAsync();
-    audioRecorder.record();
-  };
-
-  const stopRecording = async () => {
-    await audioRecorder.stop();
-    await setAudioModeAsync({ allowsRecording: false });
-    if (audioRecorder.uri) {
-      setRecordedUri(audioRecorder.uri);
-    }
-  };
-
-  const hasContent = inputText.trim() || selectedImage || recordedUri;
+  // Once they're talking, the conversation gets the room.
+  const talking = day !== "" || isUpdating || chatHistory[chatHistory.length - 1]?.role === "user" || mentorHasSpoken;
 
   const handleReset = () => {
     Alert.alert("reset forge?", "this clears everything and starts fresh.", [
@@ -505,9 +519,9 @@ export default function ConversationScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.content}>
+        <View style={chatHistory.length > 0 ? styles.contentCompact : styles.content}>
           <FadeInView delay={200}>
-            <Text style={styles.greeting}>{getPersonalizedGreeting(userName)}</Text>
+            <Text style={chatHistory.length > 0 ? styles.greetingCompact : styles.greeting}>{getPersonalizedGreeting(userName)}</Text>
           </FadeInView>
         </View>
 
@@ -516,43 +530,36 @@ export default function ConversationScreen() {
             ref={scrollViewRef}
             style={styles.chatContainer}
             contentContainerStyle={styles.chatContent}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
           >
             {chatHistory.map((msg, i) => (
-              <FadeInView key={i} delay={0} style={msg.role === "user" ? styles.userMsgWrap : styles.forgeMsgWrap}>
-                <Text style={msg.role === "user" ? styles.userMsg : styles.forgeMsg}>{msg.text}</Text>
-              </FadeInView>
+              <MessageBubble key={i} message={msg} />
             ))}
+            {isUpdating && <TypingIndicator label="forge is thinking" />}
           </ScrollView>
         )}
 
         {/* Memory Surface - shows relevant patterns during chat */}
-        {memoryInsights.length > 0 && phase === "planning_ask" && (
+        {memoryInsights.length > 0 && phase === "planning_ask" && !talking && (
           <FadeInView delay={500}>
             <ChatMemorySurface insights={memoryInsights} />
           </FadeInView>
         )}
 
         {/* Prediction Surface - shows relevant predictions during chat */}
-        {activePredictions.length > 0 && phase === "planning_ask" && (
+        {activePredictions.length > 0 && phase === "planning_ask" && !talking && (
           <FadeInView delay={700}>
             <ChatPredictionSurface predictions={activePredictions} />
           </FadeInView>
         )}
 
         {/* Higher Self Surface - shows identity growth insights */}
-        {higherSelfMessage && phase === "planning_ask" && (
+        {higherSelfMessage && phase === "planning_ask" && !talking && (
           <FadeInView delay={900}>
             <HigherSelfSurface message={higherSelfMessage} />
           </FadeInView>
-        )}
-
-        {isUpdating && chatHistory.length === 0 && (
-          <View style={styles.chatContainer}>
-            <FadeInView delay={0}>
-              <Text style={styles.question}>thinking...</Text>
-            </FadeInView>
-          </View>
         )}
 
         {phase === "energy_ask" && (
@@ -636,72 +643,36 @@ export default function ConversationScreen() {
           </FadeInView>
         )}
 
-        {phase === "ready" && (
-          <FadeInView delay={200} style={styles.readyContainer}>
-            <Pressable style={styles.readyButton} onPress={handleReady}>
-              <Text style={styles.readyText}>let's begin</Text>
+        {unheard && !isUpdating && (
+          <View style={styles.dayCard}>
+            <Text style={styles.dayText}>your voice note is still here.</Text>
+            <Pressable accessibilityRole="button" style={styles.planButton} onPress={() => handleSend([...(attachment ? [attachment] : []), unheard])}>
+              <Text style={styles.planText}>send again</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {day !== "" && !isUpdating && !isClarifying && phase === "planning_ask" && (
+          <FadeInView duration={250} style={styles.dayCard}>
+            <Text style={styles.dayLabel}>today, as i understand it</Text>
+            <Text style={styles.dayText}>{day}</Text>
+            <Pressable accessibilityRole="button" style={styles.planButton} onPress={() => planDay(day)}>
+              <Text style={styles.planText}>plan this</Text>
             </Pressable>
           </FadeInView>
         )}
 
-        {selectedImage && (
-          <FadeInView delay={0} style={styles.imagePreviewContainer}>
-            <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
-            <Pressable style={styles.removeImage} onPress={() => setSelectedImage(null)}>
-              <Text style={styles.removeImageText}>×</Text>
-            </Pressable>
-          </FadeInView>
-        )}
-
-        {recordedUri && (
-          <FadeInView delay={0} style={styles.audioPreviewContainer}>
-            <View style={styles.audioPreview}>
-              <Text style={styles.audioPreviewText}>voice message recorded</Text>
-              <Pressable onPress={() => setRecordedUri(null)}>
-                <Text style={styles.removeAudioText}>remove</Text>
-              </Pressable>
-            </View>
-          </FadeInView>
-        )}
-
-        {(phase === "planning_ask" || phase === "direction_ask" || isClarifying) && (
+        {(phase === "planning_ask" || phase === "direction_ask") && (
           <FadeInView delay={200} style={styles.footer}>
-            <View style={styles.inputBar}>
-              <Pressable style={styles.iconButton} onPress={handleCameraCapture}>
-                <Text style={styles.icon}>📷</Text>
-              </Pressable>
-
-              <Pressable style={styles.iconButton} onPress={handleImagePick}>
-                <Text style={styles.icon}>🖼</Text>
-              </Pressable>
-
-              <TextInput
-                style={styles.input}
-                placeholder="tell me about your day..."
-                placeholderTextColor={Colors.muted}
-                value={inputText}
-                onChangeText={(text) => setInputText(text.toLowerCase())}
-                autoCapitalize="none"
-                autoCorrect={false}
-                onSubmitEditing={handleSend}
-                returnKeyType="send"
-              />
-
-              <Pressable
-                style={[styles.iconButton, recorderState.isRecording && styles.iconButtonActive]}
-                onPress={recorderState.isRecording ? stopRecording : startRecording}
-              >
-                <Text style={styles.icon}>{recorderState.isRecording ? "⏹" : "🎤"}</Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              style={[styles.sendButton, !hasContent && styles.sendDisabled]}
-              onPress={handleSend}
-              disabled={!hasContent}
-            >
-              <Text style={styles.sendText}>continue</Text>
-            </Pressable>
+            <Composer
+              value={inputText}
+              onChangeText={setInputText}
+              attachment={attachment}
+              onAttachmentChange={setAttachment}
+              onSend={handleSend}
+              busy={isUpdating}
+              canAttach={canAttach && phase === "planning_ask"}
+            />
           </FadeInView>
         )}
       </KeyboardAvoidingView>
@@ -742,37 +713,14 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     justifyContent: "center",
   },
-  userMsgWrap: {
-    alignSelf: "flex-end",
-    maxWidth: "80%",
-    marginBottom: 8,
+  contentCompact: {
+    paddingHorizontal: 24,
+    paddingTop: 8,
   },
-  forgeMsgWrap: {
-    alignSelf: "flex-start",
-    maxWidth: "80%",
-    marginBottom: 8,
-  },
-  userMsg: {
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
+  greetingCompact: {
+    fontSize: Typography.headline,
+    fontFamily: FontFamily.semibold,
     color: Colors.primary,
-    backgroundColor: Colors.surface,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    borderBottomRightRadius: 4,
-  },
-  forgeMsg: {
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
-    color: Colors.secondary,
-    backgroundColor: "#1E1E1E",
-    borderWidth: 1,
-    borderColor: Colors.divider,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
   },
   greeting: {
     fontSize: Math.round(Typography.hero * 1.1),
@@ -780,11 +728,6 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     letterSpacing: -0.5,
     marginBottom: 24,
-  },
-  question: {
-    fontSize: Typography.headline,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
   },
   energyContainer: {
     paddingHorizontal: 24,
@@ -797,10 +740,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   energyButton: {
-    flex: 1,
+    flexGrow: 1,
+    minHeight: 44,
+    justifyContent: "center",
     backgroundColor: Colors.surface,
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 14,
     alignItems: "center",
   },
   energyText: {
@@ -808,115 +754,40 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     color: Colors.primary,
   },
-  readyContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 16,
-  },
-  readyButton: {
-    backgroundColor: Colors.surface,
-    paddingVertical: 14,
+  dayCard: {
+    marginHorizontal: 24,
+    marginBottom: 12,
+    padding: 16,
+    gap: 8,
     borderRadius: 20,
-    alignItems: "center",
+    backgroundColor: Colors.surface,
   },
-  readyText: {
-    fontSize: Typography.callout,
+  dayLabel: {
+    fontSize: Typography.footnote,
+    fontFamily: FontFamily.regular,
+    color: Colors.secondary,
+  },
+  dayText: {
+    fontSize: Typography.body,
+    lineHeight: Typography.body * 1.4,
     fontFamily: FontFamily.regular,
     color: Colors.primary,
   },
-  imagePreviewContainer: {
-    paddingHorizontal: 24,
-    marginBottom: 12,
-  },
-  imagePreview: {
-    width: 80,
-    height: 80,
-    borderRadius: 12,
-  },
-  removeImage: {
-    position: "absolute",
-    top: 4,
-    right: 28,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
+  planButton: {
+    minHeight: 44,
+    marginTop: 4,
+    borderRadius: 22,
+    alignItems: "center",
     justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: Colors.primary,
   },
-  removeImageText: {
-    fontSize: 16,
-    color: Colors.primary,
-    fontWeight: "600",
-  },
-  audioPreviewContainer: {
-    paddingHorizontal: 24,
-    marginBottom: 12,
-  },
-  audioPreview: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: Colors.surface,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-  },
-  audioPreviewText: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-  },
-  removeAudioText: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.regular,
-    color: Colors.primary,
+  planText: {
+    fontSize: Typography.callout,
+    fontFamily: FontFamily.medium,
+    color: Colors.background,
   },
   footer: {
-    paddingHorizontal: 24,
-    paddingBottom: 48,
-  },
-  inputBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surface,
-    borderRadius: 24,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    marginBottom: 16,
-  },
-  iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  iconButtonActive: {
-    backgroundColor: "#3A2A2A",
-  },
-  icon: {
-    fontSize: 14,
-  },
-  input: {
-    flex: 1,
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
-    color: Colors.primary,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-  },
-  sendButton: {
-    backgroundColor: Colors.surface,
-    paddingVertical: 16,
-    borderRadius: 20,
-    alignItems: "center",
-  },
-  sendDisabled: {
-    opacity: 0.3,
-  },
-  sendText: {
-    fontSize: Typography.callout,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
   },
 });

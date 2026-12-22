@@ -5,6 +5,7 @@ import { getAIConfig } from "../config/env";
 import { createIntentService, type IntentService } from "./IntentService";
 import { createReflectionService, type ReflectionService } from "./ReflectionService";
 import { createMentorService, type MentorService } from "./MentorService";
+import { createMentorConversationService, type MentorConversationService } from "./MentorConversationService";
 import { aiAnalytics } from "../AIAnalytics";
 import { tokenUsage } from "../metrics/TokenUsage";
 import { healthScore } from "../metrics/HealthScore";
@@ -15,6 +16,7 @@ export type ForgeAIServices = {
   intent: IntentService;
   reflection: ReflectionService;
   mentor: MentorService;
+  conversation: MentorConversationService;
   configured: boolean;
   metrics: {
     analytics: typeof aiAnalytics;
@@ -46,6 +48,7 @@ export function createForgeAI(): ForgeAIServices {
           new GeminiProvider({
             apiKey: config.geminiApiKey,
             model: config.geminiModel,
+            fastModel: config.geminiFastModel,
           })
         );
 
@@ -54,6 +57,7 @@ export function createForgeAI(): ForgeAIServices {
     intent: createIntentService(client),
     reflection: createReflectionService(client),
     mentor: createMentorService(client),
+    conversation: createMentorConversationService(client),
     configured: client.isConfigured(),
     metrics: {
       analytics: aiAnalytics,
