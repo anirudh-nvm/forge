@@ -114,6 +114,24 @@ export function deriveTitle(cleaned: string, quantityRaw: string): string | null
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
+const CLOCK = "(?:\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)";
+const TIME_CLAUSE = new RegExp(
+  `\\b(?:(?:from|between)\\s+)?${CLOCK}\\s*(?:-|to|till|until|and)\\s*${CLOCK}\\b|\\bat\\s+${CLOCK}\\b`,
+  "gi"
+);
+// "i woke up at 7" and "it was over at 5" talk about the day; they don't plan it.
+const TALKING = /\b(?:i|i'm|im|it|it's|he|she|they|we|was|were|is|are|woke|slept|got|felt|feel|usually|always|never|not|don't|didn't)\b/i;
+
+/**
+ * Title for a timed activity the entity list doesn't know: "maths 9am to
+ * 10:30am" -> "Maths", "dentist at 4pm" -> "Dentist". Without it, most of a
+ * class timetable was silently dropped.
+ */
+function deriveTimedTitle(cleaned: string, times: { startTime?: string; endTime?: string }): string | null {
+  if (!times.startTime || TALKING.test(cleaned)) return null;
+  return deriveTitle(cleaned.replace(TIME_CLAUSE, " "), "");
+}
+
 // Words that end a label: they place or qualify the activity rather than name it.
 const LABEL_STOP = new Set([
   ...TITLE_STOP_WORDS, "from", "to", "till", "until", "by", "before", "after", "in", "on",
@@ -141,6 +159,7 @@ export function deriveLabel(cleaned: string, match: EntityMatch): string | undef
       if (NUMBERED.test(extra[extra.length - 1] ?? "")) { extra.push(lw); continue; }
       break;
     }
+    if (/^\d+(?:am|pm)$/.test(lw)) break; // "college 9am to 5pm" is College.
     if (extra.length >= 2 || LABEL_STOP.has(lw) || extractEntities(lw).length > 0) break;
     extra.push(lw);
   }
@@ -180,7 +199,7 @@ export function classifySentence(cleaned: string, original: string): ClassifiedS
   const subject = resolveSubject(cleaned, constraints);
   const entity =
     subject?.normalized ??
-    (quantity?.unit === "minutes" ? deriveTitle(cleaned, quantity.raw) : null);
+    (quantity?.unit === "minutes" ? deriveTitle(cleaned, quantity.raw) : deriveTimedTitle(cleaned, times));
   const label = subject ? deriveLabel(cleaned, subject) : undefined;
   const hasTime = hasExplicitTime(cleaned);
   const { daysFromNow } = detectDayExpression(cleaned);

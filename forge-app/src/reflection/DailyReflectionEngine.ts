@@ -135,6 +135,7 @@ export class DailyReflectionEngine {
       temperature: 0.7,
       maxTokens: 200,
       operation: "reflection",
+      fast: true,
     });
 
     return result.content.trim();
@@ -155,6 +156,7 @@ export class DailyReflectionEngine {
       temperature: 0.7,
       maxTokens: 60,
       operation: "reflection",
+      fast: true,
     });
 
     return result.content.trim();

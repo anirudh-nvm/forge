@@ -37,7 +37,7 @@ const STEPS = [STEP_1, STEP_2];
 export default function OnboardingExplainer() {
   const navigation = useNavigation<Nav>();
   const { data } = useOnboarding();
-  const { setUserName, setPriorities, setPersonality } = useForge();
+  const { setUserName, setPriorities, setPersonality, setLifeDirection } = useForge();
   const [step, setStep] = useState(0);
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const autoAdvanceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -74,6 +74,8 @@ export default function OnboardingExplainer() {
         await StorageEngine.savePriorities(data.priorities);
         await StorageEngine.savePersonality(data.personality);
         await StorageEngine.setOnboardingComplete();
+        // After the profile is saved, so the direction's id is recorded on it.
+        if (data.direction) await setLifeDirection(data.direction);
 
         setUserName(data.name);
         setPriorities(data.priorities);

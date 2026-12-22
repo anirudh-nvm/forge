@@ -3,6 +3,14 @@ export type AIMessageRole = "system" | "user" | "assistant";
 export interface AIMessage {
   role: AIMessageRole;
   content: string;
+  /** Photos, videos or voice notes sent along with the text. */
+  media?: MediaPart[];
+}
+
+/** A file the model should look at or listen to, as base64. */
+export interface MediaPart {
+  mimeType: string;
+  data: string;
 }
 
 export interface ChatParams {
@@ -11,6 +19,8 @@ export interface ChatParams {
   maxTokens?: number;
   /** Telemetry bucket (planning / adjustment / reflection / mentor). */
   operation?: string;
+  /** Someone is waiting on the answer: try the quicker model first. */
+  fast?: boolean;
 }
 
 export interface UsageMetadata {
@@ -36,6 +46,8 @@ export type ProviderName = "gemini" | "openai" | "claude" | "deterministic";
 export interface ProviderConfig {
   apiKey?: string;
   model?: string;
+  /** Quicker model: first choice for `fast` calls, backup for the rest. */
+  fastModel?: string;
   baseUrl?: string;
 }
 

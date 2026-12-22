@@ -5,11 +5,12 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
+import { Platform } from "react-native";
 import type { BrainInput, BrainOutput } from "../brain/types";
 import type { CalendarEvent } from "../types/calendar";
-import { generatePlan, type BrainDeps } from "../brain/Brain";
-import { ConversationEngine } from "./ConversationEngine";
+import { generatePlan } from "../brain/Brain";
 import { createForgeAI } from "./services/index";
+import type { MentorTurnInput, MentorTurnResult } from "./services/MentorConversationService";
 
 export type UnderstandSource = "llm" | "deterministic";
 
@@ -27,6 +28,10 @@ type ConversationContextType = {
     /** Plan from this time instead of now (late night: "after I sleep"). */
     startAt?: Date
   ) => Promise<UnderstandResult>;
+  /** One turn with the mentor: it hears, sees and answers. It never plans. */
+  converse: (input: MentorTurnInput) => Promise<MentorTurnResult>;
+  /** Whether voice, photos and video can be understood on this setup. */
+  canAttach: boolean;
   isThinking: boolean;
   error: string | null;
 };
@@ -58,17 +63,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setError(null);
 
       try {
-        const ai = getAI();
-        const brainDeps: BrainDeps | undefined = ai.configured
-          ? {
-              ai: {
-                chat: (params) => ai.client.json(params),
-                isConfigured: () => ai.client.isConfigured(),
-              },
-            }
-          : undefined;
-
-        const output = await generatePlan({ conversation: input, priorities, currentTime: startAt ?? new Date(), afterSleep: !!startAt, calendarEvents, preferredWindows }, brainDeps);
+        // Planning stays on the device: parsing and scheduling never depend on
+        // AI (docs/PRODUCT_SPEC.md). The mentor only helps put the day in words.
+        const output = await generatePlan({ conversation: input, priorities, currentTime: startAt ?? new Date(), afterSleep: !!startAt, calendarEvents, preferredWindows });
         const source: UnderstandSource = output.reasoning.some((r) => r.includes("source: ai")) ? "llm" : "deterministic";
         return { output, source };
       } catch (e) {
@@ -82,8 +79,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const converse = useCallback((input: MentorTurnInput) => getAI().conversation.respond(input), []);
+  const { client, configured } = getAI();
+  const canAttach = configured && client.name === "gemini" && Platform.OS !== "web";
+
   return (
-    <ConversationContext.Provider value={{ understand, isThinking, error }}>
+    <ConversationContext.Provider value={{ understand, converse, canAttach, isThinking, error }}>
       {children}
     </ConversationContext.Provider>
   );
