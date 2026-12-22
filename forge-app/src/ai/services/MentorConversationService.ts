@@ -4,7 +4,7 @@ import { buildMentorConversationPrompt, type MentorConversationContext } from ".
 import { jsonWithRetry } from "../RetryEngine";
 import { classifyError, type GracefulFailure } from "../GracefulFailure";
 import { Logger } from "../debug/Logger";
-import { considerMemory, describeMemory, resolveForget, stem, type MemoryOffer, type ToldMemory } from "../../mentor/ToldMemory";
+import { considerMemory, describeMemory, meansTheLastThing, resolveForget, soundsLikeDanger, stem, type MemoryOffer, type ToldMemory } from "../../mentor/ToldMemory";
 
 export type MentorTurn = {
   /** What was said out loud, word for word. */
@@ -43,6 +43,11 @@ const THEIR_WORDS = /\byou(?:'ve| have)?(?: also| already| just| once)? (?:said|
 /** Words that can join someone's facts without changing them. */
 const JOINING = new Set("matter matters important because reason care want wants wanted need needs about thing things something would could will can like".split(" "));
 
+/** Being thankful they spoke up is not a claim about their past. */
+const THANKS = /\b(?:glad|grateful|thank you|thanks|means a lot)(?: that| for)? you(?:'ve)? (?:told|said|shared|telling|saying)\b/g;
+/** Only the app knows whether something was saved or forgotten. */
+const SAVED_CLAIM = /\bi(?:'ve| have|'ll| will)(?: \w+){0,3} (?:remember|saved|stored|forgotten|deleted|erased)\b/;
+
 const NUMBER_WORDS: Record<string, string> = {
   once: "1 times", twice: "2 times", one: "1", two: "2", three: "3", four: "4", five: "5",
   six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
@@ -74,7 +79,8 @@ export function keepSupportedClaims(reply: string, sources: string[]): string {
   return reply
     .split(/(?<=[.!?])\s+/)
     .filter((original) => {
-      const sentence = plain(original);
+      const sentence = plain(original).replace(THANKS, "");
+      if (SAVED_CLAIM.test(sentence)) return false;
       const counts = sentence.match(CLAIM) ?? [];
       const times = sentence.match(PAST_TIME) ?? [];
       const theirs = topics(THEIR_WORDS.exec(sentence)?.[1] ?? "").filter((w) => !JOINING.has(w)).map(stem);
@@ -104,8 +110,10 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
   const day = text(o.day);
   const told = input.memories.map((m) => `${describeMemory(m)}. ${m.quote}`);
   const said = input.history.filter((m) => m.role === "user").map((m) => m.text);
-  const reply = keepSupportedClaims(text(o.reply), [...input.evidence, ...told, ...said, input.text, heard, seen, day]);
-  if (!reply && !day && !heard) return null;
+  // Someone in danger gets every word of care; there is no history to argue about.
+  const inDanger = soundsLikeDanger(`${input.text}\n${heard}`);
+  const reply = inDanger ? text(o.reply) : keepSupportedClaims(text(o.reply), [...input.evidence, ...told, ...said, input.text, heard, seen, day]);
+  if (!text(o.reply) && !day && !heard) return null;
   const forget = resolveForget(o.forget, input.memories);
   const remember = forget
     ? null
@@ -119,7 +127,7 @@ export function parseMentorTurn(raw: unknown, input: MentorTurnInput): MentorTur
         today: input.today,
         newId: `told_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       });
-  return { heard, seen, day, remember, forget, reply: reply || (day ? "here's what i have for today." : "i hear you. tell me more.") };
+  return { heard, seen, day, remember, forget, reply: reply || (day ? "here's what i have for today." : remember || forget || meansTheLastThing(input.text) ? "okay." : "i hear you. tell me more.") };
 }
 
 export function createMentorConversationService(client: AIClient) {

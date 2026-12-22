@@ -222,6 +222,36 @@ describe("what it remembers", () => {
     expect(prompt()).toContain("what they have told you before:\n- nothing yet.");
   });
 
+  it("leaves care untouched when someone is hurting", () => {
+    const care = "i hear how much you're hurting, and i'm really glad you told me. please call someone you trust now.";
+    expect(parseMentorTurn({ reply: care }, turnInput({ text: "i want to hurt myself" }))?.reply).toBe(care);
+    expect(parseMentorTurn({ reply: care }, turnInput({ text: "i can't do this anymore" }))?.reply).toBe(care);
+    const words = "you've said you feel trapped lately. please call someone you trust now.";
+    expect(parseMentorTurn({ reply: words }, turnInput({ text: "i want to die" }))?.reply).toBe(words);
+  });
+
+  it("never says it saved or forgot something, which only the app knows", () => {
+    const say = (reply: string) => parseMentorTurn({ reply }, turnInput({ text: "remember that" }))?.reply;
+    expect(say("got it, i've got that saved. what's first today?")).toBe("what's first today?");
+    expect(say("i'll remember that. what's first today?")).toBe("what's first today?");
+    expect(say("i've forgotten it. what's first today?")).toBe("what's first today?");
+    expect(say("i'll save you a question. do you remember why you started?")).toContain("do you remember why you started?");
+    expect(say("i'll remember that.")).toBe("okay.");
+  });
+
+  it('points "remember that" at what they said just before', () => {
+    const history = [
+      { role: "user" as const, text: "i work best with my phone away" },
+      { role: "forge" as const, text: "good trick." },
+    ];
+    const pointer = 'they mean this, which they said before: "i work best with my phone away"';
+    expect(prompt({ text: "remember that", history })).toContain(pointer);
+    expect(prompt({ text: "please remember this!", history })).toContain(pointer);
+    expect(prompt({ text: "remember that i hate mornings", history })).not.toContain("they mean this");
+    expect(prompt({ text: "don't remember that", history })).not.toContain("they mean this");
+    expect(prompt({ text: "remember that" })).not.toContain("they mean this");
+  });
+
   it("turns a suggestion into an offer", () => {
     const turn = parseMentorTurn({ reply: "that's a real reason.", remember }, turnInput({ text: SAID }));
     expect(turn?.remember?.status).toBe("save");

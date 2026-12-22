@@ -51,9 +51,17 @@ const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[’‘`
 const REFUSAL = /\b(?:don'?t|do not|never)\s+(?:remember|save|keep|store)\b/;
 const REMEMBER = /\bremember (?:that|this)\b|\bdon'?t forget\b/;
 
+/** Only "remember that", with nothing said about what: they mean what they said before. */
+export function meansTheLastThing(text: string): boolean {
+  const said = plain(text);
+  return REMEMBER.test(said) && !REFUSAL.test(said) && wordsOf(said).every((w) => /^(?:please|pls|can|could|you|forge|remember|that|this|ok|okay|yes|and|also|don'?t|forget|for|me)$/.test(w));
+}
+
 /** Never kept and never asked about. */
 const DANGER =
   /\bsuicid|\bself.?harm|\b(?:kill|hurt|harm|cut)(?:ing)? my ?self\b|\bend(?:ing)? my life\b|\b(?:want|wanna|wanted) (?:to )?die\b|\babus(?:e|ed|es|ing|ive)\b|\b(?:hits?|beats?) me\b|\bmarna chaht[aie]\b|\bkhud ?ko nuksa+n\b/;
+
+export const soundsLikeDanger = (text: string) => DANGER.test(plain(text));
 
 /** Ask first. A backstop: the AI also flags what it finds sensitive. */
 const SENSITIVE = new RegExp(
