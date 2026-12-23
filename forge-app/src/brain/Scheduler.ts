@@ -1,6 +1,7 @@
 import type { FixedEvent, FlexibleTask, StructuredConstraint, Constraint, Preference, LogEntry } from "./types";
 import type { TodayPlan, UnscheduledItem } from "../types/todayPlan";
-import { displayTitle, type Commitment } from "../types/commitment";
+import type { Commitment } from "../types/commitment";
+import { clashIn } from "../day/CurrentWarnings";
 import type { TimelineItem, RecoveryReason } from "../types/timeline";
 import { parseTimeToDecimal as parseTime, formatTime, dayMinutesNow } from "../utils/timeUtils";
 import { BrainLogger } from "./logger/BrainLogger";
@@ -717,20 +718,8 @@ function buildAnchorItems(anchorTimes: Record<string, number>): TimelineItem[] {
 // ── Scheduler assertions (Step 6) ───────────────────────────────
 
 function assertNoOverlap(plan: TodayPlan): void {
-  for (let i = 0; i < plan.commitments.length; i++) {
-    for (let j = i + 1; j < plan.commitments.length; j++) {
-      const startA = parseTime(plan.commitments[i].startTime);
-      const endA = parseTime(plan.commitments[i].endTime);
-      const startB = parseTime(plan.commitments[j].startTime);
-      const endB = parseTime(plan.commitments[j].endTime);
-      if (startA < endB && startB < endA) {
-        throw new SchedulerError(
-          `${displayTitle(plan.commitments[i])} overlaps ${displayTitle(plan.commitments[j])} ` +
-          `from ${formatTime(Math.max(startA, startB))} to ${formatTime(Math.min(endA, endB))}`
-        );
-      }
-    }
-  }
+  const clash = clashIn(plan.commitments);
+  if (clash) throw new SchedulerError(clash);
 }
 
 function assertFixedEventsProtected(plan: TodayPlan, events: FixedEvent[]): void {

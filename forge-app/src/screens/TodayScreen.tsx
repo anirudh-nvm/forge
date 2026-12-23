@@ -24,6 +24,7 @@ import type { PlanStatus, TodayPlan } from "../types/todayPlan";
 import { displayTitle, isKept, type Commitment } from "../types/commitment";
 import { StorageEngine } from "../storage/StorageEngine";
 import { protectedNames } from "../day/Protecting";
+import { currentWarnings } from "../day/CurrentWarnings";
 import { reflectionReady } from "../day/DayEnd";
 import { dayMinutesNow, parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
 
@@ -172,7 +173,7 @@ export default function TodayScreen() {
   const sessionCountFor = (title: string) =>
     commitments.filter((c) => normalizeTitle(c.title) === normalizeTitle(title)).length;
   const unscheduled = todayPlan?.unscheduled ?? [];
-  const warnings = todayPlan?.warnings ?? [];
+  const warnings = todayPlan ? currentWarnings(todayPlan) : [];
   const brief = todayPlan ? generateLiveBrief(dayState, todayPlan, personality, userName) : null;
   const narration = todayPlan ? narratePlan(todayPlan) : null;
   const planStatus: PlanStatus | null = todayPlan?.status ?? null;
