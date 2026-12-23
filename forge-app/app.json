@@ -43,6 +43,14 @@
         }
       ],
       "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
       "expo-audio",
       [
         "expo-calendar",
@@ -65,7 +73,10 @@
           "healthSharePermission": "Forge reads your health data to understand your energy levels and activity patterns.",
           "healthUpdatePermission": "Forge writes workout data to keep your activity log complete."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "reactCompiler": true
