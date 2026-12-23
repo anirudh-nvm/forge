@@ -11,6 +11,6 @@
   },
   "d1_databases": [
     // The id is filled in when the real database is created. It isn't a secret.
-    { "binding": "DB", "database_name": "forge-codes", "database_id": "00000000-0000-0000-0000-000000000000" }
+    { "binding": "DB", "database_name": "forge-codes", "database_id": "f7a6cc57-f578-48e8-bc1e-a1750b583cc9" }
   ]
 }
