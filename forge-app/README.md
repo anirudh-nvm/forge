@@ -1,56 +1,58 @@
-# Welcome to your Expo app 👋
+# Forge app
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The Expo (React Native) app for [Forge](../README.md).
 
-## Get started
+## Setup
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+CI runs on Node.js 24.
 
 ```bash
-npm run reset-project
+npm install
+cp .env.example .env.local
+npm start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+To build and run the native app, use `npm run ios` or `npm run android`. These need Xcode or Android Studio.
 
-### Other setup steps
+## Configuration
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Set these in `.env.local`, which is gitignored:
 
-## Learn more
+| Variable | Purpose |
+|---|---|
+| `EXPO_PUBLIC_AI_PROVIDER` | `gemini` or `openai` |
+| `EXPO_PUBLIC_GEMINI_API_KEY` | Gemini key |
+| `EXPO_PUBLIC_OPENAI_API_KEY` | OpenAI key |
+| `EXPO_PUBLIC_GEMINI_MODEL`, `EXPO_PUBLIC_OPENAI_MODEL` | Optional model overrides |
+| `EXPO_PUBLIC_AI_DEV_PANEL` | Turns on the developer AI panel (long-press the greeting on Today) |
 
-To learn more about developing your project with Expo, look at the following resources:
+> **Warning:** Expo bundles `EXPO_PUBLIC_` values into the app, so anyone with a build can extract them. Use these keys for local development only, and don't distribute a build that contains them.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Commands
 
-## Join the community
+| Command | What it does |
+|---|---|
+| `npm start` | Start the Expo dev server |
+| `npm run ios` / `npm run android` | Build and run the native app |
+| `npm run web` | Run in the browser |
+| `npm test` | Run the tests |
+| `npm run typecheck` | Type-check |
+| `npm run lint` | Lint |
+| `npm run eval` | Run the planning evaluation |
+| `npm run eval:report` | Same, with details of each failure |
+| `npm run eval:ci` | Same, failing below a 98% pass rate |
 
-Join our community of developers creating universal apps.
+CI runs the tests, type-check, lint and `eval:ci` on every pull request.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Where things live
+
+| Folder | Contents |
+|---|---|
+| `src/screens`, `src/components` | UI |
+| `src/brain` | Planning pipeline |
+| `src/engine` | Core engines |
+| `src/reflection`, `src/learning`, `src/adaptive` | Reflection, experiments and adaptation |
+| `src/ai` | AI providers, prompts and services |
+| `tests` | Vitest tests |
+| `evaluation` | Planning evaluation cases and runner |
+| `docs` | Spec, architecture and decision records |
