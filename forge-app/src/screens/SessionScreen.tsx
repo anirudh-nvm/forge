@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Screen from "../components/ui/Screen";
 import { Title, Body } from "../components/ui/Typography";
-import { View, Text, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
 import { Spacing } from "../constants/spacing";
 import { Colors } from "../constants/colors";
 import { FontFamily, Typography } from "../constants/typography";
@@ -16,12 +16,8 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/types/navigation";
 import { useForge } from "../context/ForgeContext";
 import { useCurrentTime } from "../hooks/useCurrentTime";
-import {
-  getSessionState,
-  getTimeUntilSession,
-  getTimeRemainingInSession,
-  formatCountdown,
-} from "../engine/SessionEngine";
+import { getSessionState } from "../engine/SessionEngine";
+import Countdown from "../components/experience/Countdown";
 import { getOutcomeMessage } from "../engine/PromiseEngine";
 import { buildIdentityCard, buildSessionStreak } from "../intelligence/IntelligenceBuilder";
 import { addTaskCheckIn } from "../ai/ConversationThreadEngine";
@@ -72,8 +68,6 @@ export default function SessionScreen() {
   }
 
   const sessionState = getSessionState(currentSession, currentTime);
-  const timeUntil = getTimeUntilSession(currentSession, currentTime);
-  const timeRemaining = getTimeRemainingInSession(currentSession, currentTime);
 
   const identityCard = buildIdentityCard(
     {
@@ -132,7 +126,7 @@ export default function SessionScreen() {
 
         <View style={{ height: Spacing.lg }} />
 
-        <Text style={styles.timer}>{formatCountdown(timeRemaining)}</Text>
+        <Countdown until={currentSession.scheduledEnd} />
 
         <View style={{ height: Spacing.xl }} />
 
@@ -278,7 +272,7 @@ export default function SessionScreen() {
           </FadeInView>
 
           <FadeInView delay={300}>
-            <Text style={styles.timer}>{formatCountdown(timeUntil)}</Text>
+            <Countdown until={currentSession.scheduledStart} />
           </FadeInView>
 
           <FadeInView delay={500}>
@@ -305,7 +299,7 @@ export default function SessionScreen() {
 
       {sessionState === "active" && !finishingEarly && !askingMoreTime && (
         <View>
-          <Text style={styles.timer}>{formatCountdown(timeRemaining)}</Text>
+          <Countdown until={currentSession.scheduledEnd} />
 
           <View style={{ height: Spacing.lg }} />
 
@@ -368,13 +362,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.divider,
     width: "100%",
     marginBottom: Spacing.lg,
-  },
-  timer: {
-    fontSize: 64,
-    fontFamily: FontFamily.light,
-    color: Colors.primary,
-    letterSpacing: -2,
-    fontVariant: ["tabular-nums"],
   },
   trustMessage: {
     fontSize: Typography.footnote,

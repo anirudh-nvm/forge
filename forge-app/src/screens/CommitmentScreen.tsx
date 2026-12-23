@@ -1,3 +1,4 @@
+import Countdown from "../components/experience/Countdown";
 import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -252,19 +253,7 @@ export default function CommitmentScreen() {
           </FadeInView>
 
           <FadeInView delay={1000}>
-            <Text style={styles.activeRemaining}>
-              {(() => {
-                const end = parseTimeToMinutes(commitment.endTime);
-                const now = new Date();
-                const nowMins = dayMinutesNow(now);
-                const mins = Math.max(0, end - nowMins);
-                if (mins <= 0) return "finishing up.";
-                if (mins < 60) return `${mins} minute${mins !== 1 ? "s" : ""} remaining.`;
-                const h = Math.floor(mins / 60);
-                const m = mins % 60;
-                return m > 0 ? `${h}h ${m}m remaining.` : `${h} hour${h !== 1 ? "s" : ""} remaining.`;
-              })()}
-            </Text>
+            <Countdown until={commitment.endTime} />
           </FadeInView>
         </View>
 
@@ -459,11 +448,6 @@ const styles = StyleSheet.create({
   },
   activeDividerContainer: {
     marginVertical: 8,
-  },
-  activeRemaining: {
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
   },
   instancesLabel: {
     fontSize: Typography.callout,

@@ -47,6 +47,15 @@ export function formatDuration(minutes: number): string {
   return `${hrs} hours ${mins} minutes`;
 }
 
+/** A clock that ticks: "59:42", or "1:12:05" with an hour or more to go. */
+export function timeLeft(endTime: string, now: Date): string {
+  const left = Math.max(0, (parseTime(endTime) - getCurrentMinutes(now)) * 60 - now.getSeconds());
+  const h = Math.floor(left / 3600);
+  const m = Math.floor((left % 3600) / 60);
+  const s = String(left % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
 export function formatCountdown(minutes: number): string {
   if (minutes <= 0) return "now";
 

@@ -15,6 +15,7 @@ import PredictionCard from "../components/intelligence/PredictionCard";
 import { inviteCode } from "../ai/InviteCode";
 import { useForge } from "../context/ForgeContext";
 import { useAIDevPanel } from "../context/AIDevPanelContext";
+import Countdown from "../components/experience/Countdown";
 import { useDayState } from "../hooks/useDayState";
 import { generateLiveBrief } from "../day/LiveBriefEngine";
 import { resetForge } from "../engine/ResetEngine";
@@ -164,7 +165,7 @@ export default function TodayScreen() {
       };
     }, [])
   );
-  const { todayPlan, personality, approvePlan, isLoading, userName } = useForge();
+  const { todayPlan, personality, approvePlan, isLoading, userName, currentSession, startSession } = useForge();
   const codeStatus = useSyncExternalStore(inviteCode.subscribe, inviteCode.status);
   const { openPanel } = useAIDevPanel();
   const dayState = useDayState(todayPlan);
@@ -184,6 +185,14 @@ export default function TodayScreen() {
 
   const handleLooksGood = () => {
     approvePlan();
+  };
+
+  const onNow = dayState.currentCommitment;
+  const inSession = !!onNow && currentSession?.id === onNow.id && !currentSession.outcome;
+  const handleBegin = () => {
+    if (!onNow) return;
+    if (!inSession) startSession(onNow.id);
+    navigation.navigate("Session");
   };
 
   const handleTalk = () => {
@@ -282,18 +291,7 @@ export default function TodayScreen() {
             </FadeInView>
 
             <FadeInView delay={1200}>
-              <Text style={styles.activeRemaining}>
-                {(() => {
-                  const end = parseTimeToMinutes(dayState.currentCommitment.endTime);
-                  const now = getNowMinutes();
-                  const mins = Math.max(0, end - now);
-                  if (mins <= 0) return "finishing up.";
-                  if (mins < 60) return `${mins} minute${mins !== 1 ? "s" : ""} remaining.`;
-                  const h = Math.floor(mins / 60);
-                  const m = mins % 60;
-                  return m > 0 ? `${h}h ${m}m remaining.` : `${h} hour${h !== 1 ? "s" : ""} remaining.`;
-                })()}
-              </Text>
+              <Countdown until={dayState.currentCommitment.endTime} />
             </FadeInView>
           </View>
         )}
@@ -414,18 +412,7 @@ export default function TodayScreen() {
             </FadeInView>
 
             <FadeInView delay={1200}>
-              <Text style={styles.activeRemaining}>
-                {(() => {
-                  const end = parseTimeToMinutes(dayState.currentCommitment.endTime);
-                  const now = getNowMinutes();
-                  const mins = Math.max(0, end - now);
-                  if (mins <= 0) return "finishing up.";
-                  if (mins < 60) return `${mins} minute${mins !== 1 ? "s" : ""} remaining.`;
-                  const h = Math.floor(mins / 60);
-                  const m = mins % 60;
-                  return m > 0 ? `${h}h ${m}m remaining.` : `${h} hour${h !== 1 ? "s" : ""} remaining.`;
-                })()}
-              </Text>
+              <Countdown until={dayState.currentCommitment.endTime} />
             </FadeInView>
           </View>
         )}
@@ -539,9 +526,14 @@ export default function TodayScreen() {
         )}
 
         {todayPlan && planStatus === "active" && !showFullSchedule && dayState.phase === "active_commitment" && dayState.currentCommitment && (
-          <Pressable style={styles.secondaryButton} onPress={() => setShowFullSchedule(true)}>
-            <Text style={styles.secondaryButtonText}>view today's schedule</Text>
-          </Pressable>
+          <>
+            <Pressable style={styles.beginButton} onPress={handleBegin} accessibilityRole="button">
+              <Text style={styles.beginButtonText}>{inSession ? "continue" : "begin"}</Text>
+            </Pressable>
+            <Pressable style={styles.quietButton} onPress={() => setShowFullSchedule(true)} accessibilityRole="button">
+              <Text style={styles.resetButtonText}>view today's schedule</Text>
+            </Pressable>
+          </>
         )}
 
         {todayPlan && reflectionReady(commitments, getNowMinutes()) && (
@@ -761,11 +753,6 @@ const styles = StyleSheet.create({
   activeDividerContainer: {
     marginVertical: 8,
   },
-  activeRemaining: {
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-  },
   completedTitle: {
     fontSize: Typography.title,
     fontFamily: FontFamily.semibold,
@@ -795,6 +782,22 @@ const styles = StyleSheet.create({
     fontSize: Typography.headline,
     fontFamily: FontFamily.regular,
     color: Colors.muted,
+  },
+  beginButton: {
+    backgroundColor: Colors.primary,
+    paddingVertical: 14,
+    borderRadius: 20,
+    alignItems: "center",
+  },
+  beginButtonText: {
+    fontSize: Typography.headline,
+    fontFamily: FontFamily.medium,
+    color: Colors.background,
+  },
+  quietButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignItems: "center",
   },
   secondaryButton: {
     backgroundColor: Colors.surface,

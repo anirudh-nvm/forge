@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getSessionState, getTimeUntilSession, getTimeRemainingInSession, formatDuration, formatCountdown } from "../src/engine/SessionEngine";
+import { getSessionState, getTimeUntilSession, getTimeRemainingInSession, formatDuration, formatCountdown, timeLeft } from "../src/engine/SessionEngine";
 import type { Session } from "../src/types/todayPlan";
 
 function makeSession(overrides: Partial<Session>): Session {
@@ -131,5 +131,26 @@ describe("SessionEngine", () => {
     it("hours and minutes", () => {
       expect(formatCountdown(90)).toBe("1h 30m");
     });
+  });
+});
+
+describe("timeLeft", () => {
+  const at = (h: number, m: number, sec: number) => new Date(2026, 11, 23, h, m, sec);
+
+  it("counts down in seconds", () => {
+    expect(timeLeft("8:00 PM", at(19, 0, 0))).toBe("1:00:00");
+    expect(timeLeft("8:00 PM", at(19, 0, 1))).toBe("59:59");
+    expect(timeLeft("8:00 PM", at(19, 50, 55))).toBe("9:05");
+    expect(timeLeft("8:00 PM", at(19, 59, 59))).toBe("0:01");
+  });
+
+  it("stops at zero", () => {
+    expect(timeLeft("8:00 PM", at(20, 0, 0))).toBe("0:00");
+    expect(timeLeft("8:00 PM", at(20, 5, 0))).toBe("0:00");
+  });
+
+  it("keeps going past midnight", () => {
+    expect(timeLeft("12:30 AM", at(23, 45, 30))).toBe("44:30");
+    expect(timeLeft("1:00 AM", new Date(2026, 11, 24, 0, 30, 0))).toBe("30:00");
   });
 });
