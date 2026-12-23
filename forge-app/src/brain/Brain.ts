@@ -21,12 +21,13 @@ import type { ValidatedAnalysis } from "../ai/Validation";
 import { ClarificationEngine } from "../ai/ClarificationEngine";
 import type { ConversationContract } from "../ai/ConversationContract";
 import { buildMemoryContext } from "../ai/MemoryContext";
-import { extractEntities, extractNegatedEntities } from "./pipeline/EntityExtractor";
+import { extractEntities, extractNegatedEntities, resolveEntity } from "./pipeline/EntityExtractor";
 import { generatePredictions, formatPredictions } from "../memory/PredictionEngine";
 import { analyzePlan } from "./PlanningAnalyzer";
 import { explainAnalysis } from "./PlanExplainer";
 import { negotiatePlan } from "./NegotiationEngine";
 import { forgeDate } from "../day/ForgeDay";
+import { usualMinutes } from "./pipeline/EventDefaults";
 import { formatTime, parseTimeToDecimal } from "../utils/timeUtils";
 
 export type { BrainDeps } from "./types";
@@ -147,11 +148,18 @@ function formatTimeFromDate(date: Date): string {
   return m > 0 ? `${h}:${String(m).padStart(2, "0")} ${period}` : `${h}:00 ${period}`;
 }
 
+/** Without an end, the scheduler drops the event. A bedtime isn't something to do. */
+function usualEnd(title: string, startTime?: string): string | undefined {
+  if (!startTime || /\b(?:sleep|bed|bedtime)\b/i.test(title)) return undefined;
+  const start = parseTimeToDecimal(startTime);
+  return formatTime(start + usualMinutes(resolveEntity(title), title, start) / 60);
+}
+
 function convertLLMToFixedEvents(analysis: ValidatedAnalysis): FixedEvent[] {
   return analysis.fixedEvents.map((e) => ({
     title: e.title,
     startTime: e.startTime,
-    endTime: e.endTime,
+    endTime: e.endTime ?? usualEnd(e.title, e.startTime),
     confidence: 0.9,
   }));
 }

@@ -243,6 +243,9 @@ export function considerMemory(raw: unknown, ctx: MemoryContext): MemoryOffer | 
     on = o.on;
     note = oneLine(note.replace(DAY_WORDS, "")).replace(/^my\b/i, "your");
   }
+  // "i study better..." shortened to "study better..." has lost who it's about.
+  const [first, second] = wordsOf(quote);
+  if (first === "i" && second && wordsOf(note)[0] === second && note.length + 4 <= MAX_NOTE) note = `you ${note}`;
   note = trimNote(note);
   if (!note) return null;
 

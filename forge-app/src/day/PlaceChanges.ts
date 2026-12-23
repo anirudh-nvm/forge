@@ -4,7 +4,7 @@
  * are kept exactly, nothing lands in the past, and nothing disappears unseen.
  */
 import { extractEntities } from "../brain/pipeline/EntityExtractor";
-import { getDefaults } from "../brain/pipeline/EventDefaults";
+import { usualMinutes } from "../brain/pipeline/EventDefaults";
 import { displayTitle, isKept, type Commitment, type MissReason } from "../types/commitment";
 import type { TimelineItem } from "../types/timeline";
 import type { TodayPlan } from "../types/todayPlan";
@@ -49,7 +49,6 @@ const PARTS: Record<DayPart, [number, number]> = { morning: [4 * 60, 12 * 60], a
 const LATEST = 23 * 60;
 const DAY_START = 4 * 60;
 const DAY_END = 28 * 60;
-const DEFAULT_MINUTES = 60;
 const MIN_MINUTES = 5;
 /** "now" said a moment ago is still now. */
 const JUST_NOW = 5;
@@ -79,9 +78,8 @@ const slotOf = (c: Commitment): Slot => {
   return { c, start, end: end < start ? end + 24 * 60 : end };
 };
 
-function usualMinutes(title: string): number {
-  const known = extractEntities(title)[0]?.normalized;
-  return (known && getDefaults(known)?.defaultDurationMinutes) || DEFAULT_MINUTES;
+function usualLength(title: string, start?: number): number {
+  return usualMinutes(extractEntities(title)[0]?.normalized ?? null, title, start === undefined ? undefined : start / 60);
 }
 
 export function isOnCalendar(c: Commitment, plan: TodayPlan): boolean {
@@ -289,7 +287,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
       id, title: title.charAt(0).toUpperCase() + title.slice(1), label: title, startTime: "", endTime: "",
       completed: false, locked: change.start !== undefined, priority: "medium",
     };
-    const minutes = Math.max(MIN_MINUTES, change.minutes ?? usualMinutes(title));
+    const minutes = Math.max(MIN_MINUTES, change.minutes ?? usualLength(title, change.start));
     out.asked.add(id);
     if (change.start === undefined) {
       loose.push({ change, c, minutes, part: change.part, after: change.after, before: change.before });

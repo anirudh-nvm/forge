@@ -66,10 +66,15 @@ function splitMultiEntity(sentence: string): string[] {
   return parts.filter(Boolean);
 }
 
+/** "7:00 p.m." is one time, not the end of a sentence. */
+function plainPeriods(text: string): string {
+  return text.replace(/(\d)\s*([ap])\.\s?m\b\.?/gi, "$1$2m").replace(/(\d)\s+([ap]m)\b/gi, "$1$2");
+}
+
 export function splitSentences(text: string): string[] {
   const sentences: string[] = [];
 
-  for (const raw of text.split(BASE_SPLIT)) {
+  for (const raw of plainPeriods(text).split(BASE_SPLIT)) {
     const cleaned = raw.trim();
     if (cleaned.length === 0) continue;
 

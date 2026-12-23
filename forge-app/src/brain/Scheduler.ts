@@ -1,6 +1,6 @@
 import type { FixedEvent, FlexibleTask, StructuredConstraint, Constraint, Preference, LogEntry } from "./types";
 import type { TodayPlan, UnscheduledItem } from "../types/todayPlan";
-import type { Commitment } from "../types/commitment";
+import { displayTitle, type Commitment } from "../types/commitment";
 import type { TimelineItem, RecoveryReason } from "../types/timeline";
 import { parseTimeToDecimal as parseTime, formatTime, dayMinutesNow } from "../utils/timeUtils";
 import { BrainLogger } from "./logger/BrainLogger";
@@ -725,9 +725,8 @@ function assertNoOverlap(plan: TodayPlan): void {
       const endB = parseTime(plan.commitments[j].endTime);
       if (startA < endB && startB < endA) {
         throw new SchedulerError(
-          `${plan.commitments[i].title} overlaps ${plan.commitments[j].title}: ` +
-          `${plan.commitments[i].startTime}-${plan.commitments[i].endTime} vs ` +
-          `${plan.commitments[j].startTime}-${plan.commitments[j].endTime}`
+          `${displayTitle(plan.commitments[i])} overlaps ${displayTitle(plan.commitments[j])} ` +
+          `from ${formatTime(Math.max(startA, startB))} to ${formatTime(Math.min(endA, endB))}`
         );
       }
     }

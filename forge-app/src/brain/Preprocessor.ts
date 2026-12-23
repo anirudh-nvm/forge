@@ -4,7 +4,7 @@ import { BrainLogger } from "./logger/BrainLogger";
 import { splitSentences } from "./pipeline/SentenceSplitter";
 import { cleanFillers } from "./pipeline/FillerCleaner";
 import { classifySentence } from "./pipeline/IntentClassifier";
-import { getDefaults } from "./pipeline/EventDefaults";
+import { getDefaults, usualMinutes } from "./pipeline/EventDefaults";
 import { detectDayExpression } from "./pipeline/TimeExpressions";
 import { parseTimeToDecimal, formatTime } from "../utils/timeUtils";
 
@@ -14,27 +14,26 @@ function formatHour(h: number): string {
   return `${display}:00 ${period}`;
 }
 
-const FALLBACK_EVENT_MINUTES = 60;
-
-function applyDefaults(name: string, startTime: string, endTime: string): { startTime: string; endTime: string } {
+function applyDefaults(name: string, words: string, startTime: string, endTime: string): { startTime: string; endTime: string } {
   if (startTime && endTime) return { startTime, endTime };
 
-  // Without a known default length, a start time alone ("call mom at 6pm")
-  // used to leave no end time and the event was silently dropped.
-  const defaults = getDefaults(name) ?? (startTime ? { defaultStartHour: 9, defaultDurationMinutes: FALLBACK_EVENT_MINUTES } : null);
+  // A start time alone ("call mom at 6pm") still needs an end, or the event
+  // is silently dropped.
+  if (startTime) {
+    const start = parseTimeToDecimal(startTime);
+    return { startTime, endTime: formatTime(start + usualMinutes(name, words, start) / 60) };
+  }
+
+  const defaults = getDefaults(name);
   if (!defaults) return { startTime, endTime };
 
-  if (!startTime && endTime) {
+  if (endTime) {
     return { startTime: formatHour(defaults.defaultStartHour), endTime };
   }
 
   // Work in minutes: whole hours turned "lunch at 11:30" into 30 minutes
   // and a 30-minute breakfast into an hour.
   const hours = defaults.defaultDurationMinutes / 60;
-  if (startTime && !endTime) {
-    return { startTime, endTime: formatTime(parseTimeToDecimal(startTime) + hours) };
-  }
-
   return {
     startTime: formatHour(defaults.defaultStartHour),
     endTime: formatTime(defaults.defaultStartHour + hours),
@@ -60,6 +59,20 @@ export function findLateBedtime(conversation: string): number | null {
   return latest;
 }
 
+const BED_AT =
+  /\b(before\s+(?:going\s+to\s+)?)?(sleep(?:ing)?|bed(?:time)?)\s+(?:(?:at|around|by|about)\s+)+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?|midnight)\b(?!\s*(?:-|to|till|until)\s*\d)/gi;
+
+/**
+ * "read before sleeping at 2:30am": the time is when they sleep, not when they
+ * read. A bedtime after midnight is where the day ends (findLateBedtime), not
+ * something to do.
+ */
+function withoutBedtime(sentence: string): string {
+  return sentence.replace(BED_AT, (whole, before: string | undefined, bed: string, time: string) =>
+    before || /midnight/i.test(time) || parseTimeToDecimal(time) >= 24 ? `${before ?? ""}${bed}` : whole
+  );
+}
+
 export function preprocessConversation(input: BrainInput): {
   output: PreprocessorOutput;
   logs: LogEntry[];
@@ -74,7 +87,7 @@ export function preprocessConversation(input: BrainInput): {
   const removedFillers: string[] = [];
 
   for (const sentence of sentences) {
-    const { cleaned, removed } = cleanFillers(sentence);
+    const { cleaned, removed } = cleanFillers(withoutBedtime(sentence));
     removedFillers.push(...removed);
 
     const classified = classifySentence(cleaned, sentence);
@@ -91,7 +104,7 @@ export function preprocessConversation(input: BrainInput): {
         classified.startTime && !classified.endTime && classified.unit === "minutes" && classified.quantity
           ? formatTime(parseTimeToDecimal(classified.startTime) + classified.quantity / 60)
           : "";
-      const times = applyDefaults(classified.entity, classified.startTime || "", classified.endTime || durationEnd);
+      const times = applyDefaults(classified.entity, cleaned, classified.startTime || "", classified.endTime || durationEnd);
       const item: ExtractedItem = {
         type: "fixed_event",
         name: classified.entity,

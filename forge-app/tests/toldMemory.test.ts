@@ -74,6 +74,11 @@ describe("only what they said", () => {
 });
 
 describe("the short version stays true to what was said", () => {
+  it("says who it is about when the short version leaves it out", () => {
+    const offer = said("i study better with my phone in another room", { kind: "helps", note: "study better with your phone in another room" });
+    expect(offer?.memory.note).toBe("you study better with your phone in another room");
+  });
+
   it("falls back to the quote when the note adds something", () => {
     expect(considerMemory(raw({ note: "the internship is for your sick father" }), ctx())?.memory.note).toBe(SAID);
     expect(said("i gym with 2 friends", { kind: "helps", note: "you gym with 3 friends" })?.memory.note).toBe("i gym with 2 friends");

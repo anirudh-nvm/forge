@@ -164,7 +164,9 @@ export function deriveLabel(cleaned: string, match: EntityMatch): string | undef
     extra.push(lw);
   }
   // A lone keyword ("read", "dsa", "netflix") says nothing the canonical name doesn't.
-  if (extra.length === 0 && !/\s/.test(match.original.trim())) return undefined;
+  // One class is not a day of college, so that keeps their word.
+  const oneClass = /^(?:class|lecture|seminar)$/i.test(match.original);
+  if (extra.length === 0 && !/\s/.test(match.original.trim()) && !oneClass) return undefined;
   const phrase = [match.original.toLowerCase(), ...extra].join(" ").replace(/\s+/g, " ").trim();
   if (!phrase || phrase === match.normalized.toLowerCase()) return undefined;
   return phrase.charAt(0).toUpperCase() + phrase.slice(1);
