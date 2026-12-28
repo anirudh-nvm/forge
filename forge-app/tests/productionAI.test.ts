@@ -3,15 +3,13 @@ import { sha256 } from "../src/ai/debug/sha256";
 import { Logger, AI_DEBUG } from "../src/ai/debug/Logger";
 import { AIRequestLimiter } from "../src/ai/AIRequestLimiter";
 import { AIRequestCache } from "../src/ai/AIRequestCache";
+import { classifyError } from "../src/ai/GracefulFailure";
 import {
-  classifyError,
-  graceful,
-  AI_USER_MESSAGES,
-} from "../src/ai/GracefulFailure";
-import {
-  AIProviderError,
   AIJSONParseError,
+  AIProviderError,
   AIProviderNotConfiguredError,
+  DailyLimitError,
+  InviteCodeError,
 } from "../src/ai/types/AIResponse";
 import { AIClient } from "../src/ai/AIClient";
 import type { AIProvider } from "../src/ai/providers/AIProvider";
@@ -151,76 +149,22 @@ describe("AIRequestCache", () => {
   });
 });
 
-describe("classifyError", () => {
-  it("classifies rate limits as rate_limited", () => {
-    const err = new AIProviderError("gemini returned 429: too many", "gemini");
-    const f = classifyError(err);
-    expect(f.kind).toBe("rate_limited");
-    expect(f.userMessage).toContain("AI limit");
-    expect(f.fallback).toBe("deterministic");
-  });
-
-  it("classifies server errors", () => {
-    const err = new AIProviderError("gemini returned 503: busy", "gemini");
-    expect(classifyError(err).kind).toBe("server");
-    expect(classifyError(err).retryable).toBe(true);
-  });
-
-  it("classifies parse failures", () => {
-    const err = new AIJSONParseError("gemini", "not json");
-    const f = classifyError(err);
-    expect(f.kind).toBe("parse");
-    expect(f.fallback).toBe("retry");
-  });
-
-  it("classifies offline", () => {
-    const err = new Error("Network request failed");
-    const f = classifyError(err);
-    expect(f.kind).toBe("offline");
-    expect(f.userMessage).toContain("offline");
-  });
-
-  it("classifies timeout", () => {
-    const err = new Error("The request timed out");
-    expect(classifyError(err).kind).toBe("timeout");
-  });
-
-  it("classifies unconfigured", () => {
-    const err = new AIProviderNotConfiguredError("gemini");
-    expect(classifyError(err).kind).toBe("unconfigured");
-  });
-
-  it("falls back to unknown", () => {
-    expect(classifyError(new Error("weird thing")).kind).toBe("unknown");
-  });
-});
-
-describe("graceful", () => {
-  it("returns data when the work succeeds", async () => {
-    const { data, failure } = await graceful(
-      async () => 42,
-      () => 0
-    );
-    expect(data).toBe(42);
-    expect(failure).toBeNull();
-  });
-
-  it("calls the fallback and reports the failure", async () => {
-    const { data, failure } = await graceful(
-      async () => {
-        throw new AIProviderError("gemini returned 429: nope", "gemini");
-      },
-      (f) => ({ fellBack: f.kind })
-    );
-    expect(data).toEqual({ fellBack: "rate_limited" });
-    expect(failure?.kind).toBe("rate_limited");
-  });
-
-  it("exposes user messages for every kind", () => {
-    for (const kind of ["offline", "rate_limited", "server", "parse", "timeout", "unknown"] as const) {
-      expect(typeof AI_USER_MESSAGES[kind]).toBe("string");
-      expect(AI_USER_MESSAGES[kind].length).toBeGreaterThan(0);
-    }
+describe("why there was no answer", () => {
+  it.each([
+    [new AIProviderError("gemini returned 429: too many", "gemini"), "rate_limited"],
+    [new AIProviderError("gemini returned 503: busy", "gemini"), "server"],
+    [new AIProviderError("gemini returned 404: no such model", "gemini"), "unknown"],
+    [new AIProviderError("gemini request failed: Network request failed", "gemini"), "offline"],
+    [new AIProviderError("gemini request timed out after 15s", "gemini"), "timeout"],
+    [new AIJSONParseError("gemini", "not json"), "parse"],
+    [new AIProviderNotConfiguredError("gemini"), "unconfigured"],
+    [new InviteCodeError("gemini"), "code_off"],
+    [new DailyLimitError("gemini"), "daily_limit"],
+    [new Error("Network request failed"), "offline"],
+    [new Error("weird thing"), "unknown"],
+    ["not even an error", "unknown"],
+  ])("%s is %s", (error, kind) => {
+    expect(classifyError(error)).toBe(kind);
   });
 });
 

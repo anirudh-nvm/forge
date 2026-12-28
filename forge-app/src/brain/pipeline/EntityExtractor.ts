@@ -8,6 +8,9 @@ export interface EntityMatch {
 const ENTITIES: Record<string, string> = {
   // ── Study ──────────────────────────────────────────────────────
   college: "College",
+  school: "College",
+  university: "College",
+  uni: "College",
   class: "College",
   classes: "College",
   lecture: "College",
@@ -41,6 +44,9 @@ const ENTITIES: Record<string, string> = {
   research: "Research",
   studying: "Study",
   study: "Study",
+  padhna: "Study",
+  padhai: "Study",
+  padhaai: "Study",
   "case study": "Research",
   "current affairs": "Current Affairs",
   newspaper: "Current Affairs",
@@ -57,6 +63,8 @@ const ENTITIES: Record<string, string> = {
   gym: "Gym",
   workout: "Gym",
   workouts: "Gym",
+  "work out": "Gym",
+  "working out": "Gym",
   exercise: "Gym",
   exercising: "Gym",
   walk: "Walk",
@@ -194,86 +202,17 @@ const ENTITIES: Record<string, string> = {
   "financial planning": "Finances",
 };
 
-const sortedKeys = Object.keys(ENTITIES).sort((a, b) => b.length - a.length);
+/** Longest first, so "call friends" is one thing and not a call and some friends. */
+const KNOWN = new RegExp(`\\b(?:${Object.keys(ENTITIES).sort((a, b) => b.length - a.length).join("|")})\\b`, "gi");
+/** "work on my startup" isn't a day at the office. */
+const WORK_ON = /^work\s+on\b/i;
 
 export function extractEntities(text: string): EntityMatch[] {
-  const matches: EntityMatch[] = [];
-  const lower = text.toLowerCase();
-
-  for (const key of sortedKeys) {
-    const regex = new RegExp(`\\b${key}\\b`, "gi");
-    let match;
-    while ((match = regex.exec(lower)) !== null) {
-      const alreadyCovered = matches.some(
-        m => match!.index >= m.start && match!.index < m.end
-      );
-      if (!alreadyCovered) {
-        matches.push({
-          original: match[0],
-          normalized: ENTITIES[key],
-          start: match.index,
-          end: match.index + match[0].length,
-        });
-      }
-    }
-  }
-
-  return matches.sort((a, b) => a.start - b.start);
+  return [...text.matchAll(KNOWN)]
+    .filter((m) => !WORK_ON.test(text.slice(m.index)))
+    .map((m) => ({ original: m[0], normalized: ENTITIES[m[0].toLowerCase()], start: m.index, end: m.index + m[0].length }));
 }
 
 export function resolveEntity(text: string): string | null {
-  const matches = extractEntities(text);
-  return matches.length > 0 ? matches[0].normalized : null;
-}
-
-export function entityCount(): number {
-  return new Set(Object.values(ENTITIES)).size;
-}
-
-// ── Negation detection ──────────────────────────────────────────
-
-const NEGATION_PATTERNS = [
-  /(?:no|without|skip|not today|don't need|don't want|not doing|no need for|drop)\s+(\w+(?:\s+\w+)?)/gi,
-  /(?:don't|dont|do not)\s+(?:need|want|have|do)\s+(\w+(?:\s+\w+)?)/gi,
-  /(?:can(?:'t|not)|won't|wont)\s+(?:do|make|get|have)\s+(\w+(?:\s+\w+)?)/gi,
-];
-
-export function extractNegatedEntities(text: string): string[] {
-  const negated: string[] = [];
-  const lower = text.toLowerCase();
-
-  for (const pattern of NEGATION_PATTERNS) {
-    let match;
-    while ((match = pattern.exec(text)) !== null) {
-      const phrase = match[1].trim().toLowerCase();
-      // Try resolving as entity
-      const resolved = resolveEntity(phrase);
-      if (resolved) {
-        negated.push(resolved);
-        continue;
-      }
-      // Try partial matches (e.g., "gym today" → "gym")
-      const words = phrase.split(/\s+/);
-      for (let i = words.length; i > 0; i--) {
-        const subphrase = words.slice(0, i).join(" ");
-        const subResolved = resolveEntity(subphrase);
-        if (subResolved && !negated.includes(subResolved)) {
-          negated.push(subResolved);
-          break;
-        }
-      }
-    }
-  }
-
-  // Also check for "today but no X" pattern
-  const butNoMatch = lower.match(/but\s+no\s+(\w+(?:\s+\w+)?)/i);
-  if (butNoMatch) {
-    const phrase = butNoMatch[1].trim();
-    const resolved = resolveEntity(phrase);
-    if (resolved && !negated.includes(resolved)) {
-      negated.push(resolved);
-    }
-  }
-
-  return [...new Set(negated)];
+  return extractEntities(text)[0]?.normalized ?? null;
 }

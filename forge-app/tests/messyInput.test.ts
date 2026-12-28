@@ -1,71 +1,34 @@
-import { describe, it, expect } from "vitest";
-import { extractEntities, extractNegatedEntities } from "../src/brain/pipeline/EntityExtractor";
+/** Typos, broken English and "not today": what the planner makes of how people really write. */
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { generatePlan } from "../src/brain/Brain";
 
-// ── Real-world messy input test ────────────────────────────────
-// Tests how Forge handles typos, broken English, and negations
+const planned = (conversation: string) =>
+  generatePlan({ conversation, priorities: [], currentTime: new Date(2026, 11, 28, 7, 0) }).todayPlan.commitments.map((c) => c.title);
 
-describe("Real-world Messy Input", () => {
-  it('handles: "no college today and jusr and assigs move to the nxt stepnment"', () => {
-    const input = "no college today and jusr and assigs move to the nxt stepnment";
+beforeAll(() => void vi.spyOn(console, "log").mockImplementation(() => {}));
 
-    // Negation detection should catch "college"
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("College");
-
-    // Entity extraction should catch "assignments" from "assigs"
-    const entities = extractEntities(input);
-    const entityNames = entities.map(e => e.normalized);
-
-    // "assigs" might not match exactly, but let's see what the system extracts
-    console.log("Input:", input);
-    console.log("Negated:", negated);
-    console.log("Entities:", entityNames);
-
-    // The key assertion: college should be negated
-    expect(negated.length).toBeGreaterThan(0);
+describe("what they aren't doing", () => {
+  it.each([
+    ["no gym today", "Gym"],
+    ["skip the gym", "Gym"],
+    ["dont need college today", "College"],
+    ["no dsa practice today", "DSA Practice"],
+    ["skip assignment", "Assignment"],
+    ["without gym", "Gym"],
+    ["not doing laundry today", "Laundry"],
+    ["can't make the gym", "Gym"],
+  ])("is left off the plan: %s", (words, title) => {
+    expect(planned(words)).not.toContain(title);
+    // Nor does it take what they are doing with it.
+    expect(planned(`${words}. read for 30 min`)).toEqual([expect.stringMatching(/read/i)]);
   });
 
-  it('handles: "no gym today"', () => {
-    const input = "no gym today";
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("Gym");
+  it("doesn't take the rest of the sentence with it", () => {
+    expect(planned("no college but yes to gym")).toEqual(["Gym"]);
   });
 
-  it('handles: "skip the gym"', () => {
-    const input = "skip the gym";
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("Gym");
-  });
-
-  it('handles: "no college but yes to gym"', () => {
-    const input = "no college but yes to gym";
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("College");
-    // Gym should NOT be negated
-    expect(negated).not.toContain("Gym");
-  });
-
-  it('handles: "dont need college today"', () => {
-    const input = "dont need college today";
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("College");
-  });
-
-  it('handles: "no dsa practice today"', () => {
-    const input = "no dsa practice today";
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("DSA Practice");
-  });
-
-  it('handles: "skip assignment"', () => {
-    const input = "skip assignment";
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("Assignment");
-  });
-
-  it('handles: "without gym"', () => {
-    const input = "without gym";
-    const negated = extractNegatedEntities(input);
-    expect(negated).toContain("Gym");
+  it("is understood through typos", () => {
+    const titles = planned("no college today and jusr and assigs move to the nxt stepnment");
+    expect(titles).not.toContain("College");
   });
 });

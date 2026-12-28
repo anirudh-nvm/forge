@@ -1,24 +1,27 @@
+import { clashIn } from "../src/day/CurrentWarnings";
 import { describe, it, expect } from "vitest";
 import { scheduleDay } from "../src/brain/Scheduler";
 import type { FixedEvent, FlexibleTask } from "../src/brain/types";
+
+const EARLY = new Date(2026, 11, 28, 6);
 
 // ── 20 Conversation Test Suite ─────────────────────────────────
 // Tests for Sprint 1: "Forge Understands"
 // Each test represents a real conversation a user might have
 
-function makeFixed(overrides: Partial<FixedEvent>): FixedEvent {
-  return { title: "Event", confidence: 0.9, ...overrides };
+function makeFixed(event: FixedEvent): FixedEvent {
+  return event;
 }
 
 function makeTask(overrides: Partial<FlexibleTask>): FlexibleTask {
-  return { title: "Task", constraints: [], confidence: 0.8, ...overrides };
+  return { title: "Task", constraints: [], ...overrides };
 }
 
 describe("Understanding - 20 Conversations (Sprint 1)", () => {
   describe("Session Splitting", () => {
     it("1. 5 hours in 3 sessions → round to 2h + 2h + 1h", () => {
       const tasks = [makeTask({ title: "CAT Prep", estimatedMinutes: 300, sessionCount: 3 })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       // Should have 3 sessions
       const catSessions = plan.commitments.filter(c => c.title.includes("CAT Prep"));
@@ -40,7 +43,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
     it("2. 4 hours in 2 sessions → 2h + 2h", () => {
       const tasks = [makeTask({ title: "Study", estimatedMinutes: 240, sessionCount: 2 })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       const studySessions = plan.commitments.filter(c => c.title.includes("Study"));
       expect(studySessions).toHaveLength(2);
@@ -56,7 +59,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
     it("3. 6 hours in 3 sessions → 2h + 2h + 2h", () => {
       const tasks = [makeTask({ title: "Deep Work", estimatedMinutes: 360, sessionCount: 3 })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       const sessions = plan.commitments.filter(c => c.title.includes("Deep Work"));
       expect(sessions).toHaveLength(3);
@@ -72,7 +75,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
     it("4. Break between sessions is 15-20 minutes", () => {
       const tasks = [makeTask({ title: "CAT Prep", estimatedMinutes: 300, sessionCount: 3 })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       // Check for break items in timeline
       const breaks = plan.timeline.filter(item => item.kind === "break");
@@ -95,7 +98,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
       const tasks = [makeTask({ title: "Study", estimatedMinutes: 180 })];
 
       // Simulate negation filtering by not including college
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       const collegeScheduled = plan.commitments.some(c => c.title === "College");
       expect(collegeScheduled).toBe(false);
@@ -108,7 +111,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
       ];
 
       // Simulate negation by only including study
-      const { plan } = scheduleDay([], [tasks[1]], [], []);
+      const plan = scheduleDay([], [tasks[1]], { now: EARLY });
 
       const gymScheduled = plan.commitments.some(c => c.title === "Gym");
       expect(gymScheduled).toBe(false);
@@ -123,7 +126,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
         makeTask({ title: "CAT Prep", estimatedMinutes: 120 }),
       ];
 
-      const { plan } = scheduleDay(fixed, tasks, [], []);
+      const plan = scheduleDay(fixed, tasks, { now: EARLY });
 
       expect(plan.commitments.some(c => c.title === "College")).toBe(true);
       expect(plan.commitments.some(c => c.title === "Gym")).toBe(true);
@@ -136,7 +139,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
         makeTask({ title: "DSA Practice", estimatedMinutes: 60 }),
       ];
 
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       expect(plan.commitments.some(c => c.title === "Assignment")).toBe(true);
       expect(plan.commitments.some(c => c.title === "DSA Practice")).toBe(true);
@@ -146,7 +149,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
   describe("Time Constraints", () => {
     it("9. 'gym before dinner' → Gym scheduled before 8 PM", () => {
       const tasks = [makeTask({ title: "Gym", estimatedMinutes: 60, constraints: [{ type: "before", target: "dinner" }] })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       const gym = plan.commitments.find(c => c.title === "Gym");
       expect(gym).toBeDefined();
@@ -157,7 +160,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
     it("10. 'study after lunch' → Study scheduled after 1 PM", () => {
       const tasks = [makeTask({ title: "Study", estimatedMinutes: 120, constraints: [{ type: "after", target: "lunch" }] })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       const study = plan.commitments.find(c => c.title === "Study");
       expect(study).toBeDefined();
@@ -168,7 +171,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
     it("11. 'read before bed' → Reading scheduled before 10 PM", () => {
       const tasks = [makeTask({ title: "Reading", estimatedMinutes: 30, constraints: [{ type: "before", target: "bedtime" }] })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       const reading = plan.commitments.find(c => c.title === "Reading");
       expect(reading).toBeDefined();
@@ -181,7 +184,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
   describe("Fixed Events", () => {
     it("12. 'dinner' → Dinner at 8:00 PM", () => {
       const fixed = [makeFixed({ title: "Dinner", startTime: "8:00 PM", endTime: "9:00 PM" })];
-      const { plan } = scheduleDay(fixed, [], [], []);
+      const plan = scheduleDay(fixed, [], { now: EARLY });
 
       expect(plan.commitments).toHaveLength(1);
       expect(plan.commitments[0].title).toBe("Dinner");
@@ -194,7 +197,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
         makeFixed({ title: "Meeting", startTime: "5:00 PM", endTime: "6:00 PM" }),
       ];
 
-      const { plan } = scheduleDay(fixed, [], [], []);
+      const plan = scheduleDay(fixed, [], { now: EARLY });
 
       expect(plan.commitments).toHaveLength(2);
       expect(plan.commitments[0].title).toBe("College");
@@ -204,13 +207,13 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
   describe("Complex Scenarios", () => {
     it("14. 'college till 7:15, study for cat for 2 hours, gym before dinner' → mixed event types", () => {
-      const fixed = [makeFixed({ title: "College", endTime: "7:15 PM" })];
+      const fixed = [makeFixed({ title: "College", startTime: "9:00 AM", endTime: "7:15 PM" })];
       const tasks = [
         makeTask({ title: "CAT Prep", estimatedMinutes: 120 }),
         makeTask({ title: "Gym", estimatedMinutes: 60, constraints: [{ type: "before", target: "dinner" }] }),
       ];
 
-      const { plan } = scheduleDay(fixed, tasks, [], []);
+      const plan = scheduleDay(fixed, tasks, { now: EARLY });
 
       // College should be scheduled (fixed event)
       expect(plan.commitments.some(c => c.title === "College")).toBe(true);
@@ -220,9 +223,9 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
     it("15. 'call with client at 3pm, then deep work for 2 hours' → fixed + flexible", () => {
       const fixed = [makeFixed({ title: "Client Call", startTime: "3:00 PM", endTime: "4:00 PM" })];
-      const tasks = [makeTask({ title: "Deep Work", estimatedMinutes: 120 })];
+      const tasks = [makeTask({ title: "Deep Work", estimatedMinutes: 120, prefers: [{ type: "after", target: "Client Call" }] })];
 
-      const { plan } = scheduleDay(fixed, tasks, [], []);
+      const plan = scheduleDay(fixed, tasks, { now: EARLY });
 
       expect(plan.commitments.some(c => c.title === "Client Call")).toBe(true);
       expect(plan.commitments.some(c => c.title === "Deep Work")).toBe(true);
@@ -237,13 +240,13 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
 
   describe("Edge Cases", () => {
     it("16. Empty input → no commitments", () => {
-      const { plan } = scheduleDay([], [], [], []);
+      const plan = scheduleDay([], [], { now: EARLY });
       expect(plan.commitments).toHaveLength(0);
     });
 
     it("17. Single word input → minimal plan", () => {
       const tasks = [makeTask({ title: "Gym", estimatedMinutes: 60 })];
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       expect(plan.commitments).toHaveLength(1);
       expect(plan.commitments[0].title).toBe("Gym");
@@ -257,7 +260,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
         makeTask({ title: "Reading", estimatedMinutes: 30 }),
       ];
 
-      const { plan } = scheduleDay(fixed, tasks, [], []);
+      const plan = scheduleDay(fixed, tasks, { now: EARLY });
 
       // All tasks should be scheduled (or at least attempted)
       expect(plan.commitments.length).toBeGreaterThanOrEqual(1);
@@ -270,12 +273,11 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
       ];
 
       // Scheduler should handle this gracefully (may overlap or warn)
-      const { plan } = scheduleDay(fixed, [], [], []);
+      const plan = scheduleDay(fixed, [], { now: EARLY });
 
       // Both fixed events should be scheduled
       expect(plan.commitments.length).toBe(2);
-      // The scheduler may produce a warning about overlap
-      expect(plan.warnings.length).toBeGreaterThanOrEqual(0);
+      expect(clashIn(plan.commitments)).toBe("event a overlaps event b from 3:00 pm to 4:00 pm");
     });
 
     it("20. Session splitting with constraints → sessions respect constraints", () => {
@@ -288,7 +290,7 @@ describe("Understanding - 20 Conversations (Sprint 1)", () => {
         }),
       ];
 
-      const { plan } = scheduleDay([], tasks, [], []);
+      const plan = scheduleDay([], tasks, { now: EARLY });
 
       const catSessions = plan.commitments.filter(c => c.title.includes("CAT Prep"));
       expect(catSessions).toHaveLength(3);

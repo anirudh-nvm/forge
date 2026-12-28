@@ -1,134 +1,91 @@
-import { describe, it, expect } from "vitest";
-import { generateHigherSelfMessage } from "../src/memory/HigherSelf";
-import type { HigherSelfContext } from "../src/memory/HigherSelf";
-import type { TrustScore } from "../src/types/todayPlan";
+/** The voice of their higher self: rare, true, and never twice in a week. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { saved, wipePhone } from "./helpers/phone";
+import { higherSelfSpoke, loadHigherSelf, whatItSees } from "../src/memory/HigherSelf";
+import { updateTrustScore } from "../src/engine/TrustEngine";
+import type { SessionOutcome, TrustScore } from "../src/types/todayPlan";
 
-function makeCtx(overrides: Partial<HigherSelfContext> = {}): HigherSelfContext {
-  return {
-    trustScore: { stage: "new", current: 50, history: [] },
-    observations: [],
-    milestones: [],
-    daysSinceFirstUse: 0,
-    now: new Date("2026-08-14T10:00:00Z"),
-    ...overrides,
-  };
+process.env.TZ = "Asia/Kolkata";
+
+const NOW = new Date(2026, 11, 28, 9);
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Promises answered twice a day, the last of them `daysAgo`. */
+function answers(outcomes: SessionOutcome[], daysAgo = 0): TrustScore {
+  let score: TrustScore = { current: 50, history: [] };
+  outcomes.forEach((outcome, i) => {
+    vi.setSystemTime(new Date(NOW.getTime() - daysAgo * DAY - ((outcomes.length - 1 - i) * DAY) / 2));
+    score = updateTrustScore(score, `p${i}`, outcome, false);
+  });
+  vi.setSystemTime(NOW);
+  return score;
 }
+const times = (n: number, outcome: SessionOutcome) => Array.from({ length: n }, () => outcome);
 
-function makeHistory(count: number, outcome: "completed" | "skipped" = "completed"): TrustScore["history"] {
-  return Array.from({ length: count }, (_, i) => ({
-    sessionId: `s${i}`,
-    outcome,
-    isProtected: true,
-    trustChange: outcome === "completed" ? 6 : -4,
-    timestamp: new Date(`2026-08-${String(i + 1).padStart(2, "0")}T10:00:00Z`),
-  }));
-}
+beforeEach(async () => {
+  await wipePhone();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-describe("HigherSelf", () => {
-  describe("generateHigherSelfMessage", () => {
-    it("returns null for new users", () => {
-      const result = generateHigherSelfMessage(makeCtx());
-      expect(result).toBeNull();
-    });
+describe("what it sees", () => {
+  it("says nothing to someone it hardly knows", () => {
+    expect(whatItSees(answers(times(9, "completed")), NOW)).toBeNull();
+  });
 
-    it("speaks when no previous message", () => {
-      const result = generateHigherSelfMessage(
-        makeCtx({
-          trustScore: { stage: "new", current: 60, history: makeHistory(20) },
-        })
-      );
-      expect(result).not.toBeNull();
-    });
+  it("sees someone keeping more of their promises than before", () => {
+    const score = answers([...times(10, "notCompleted"), ...times(10, "completed")]);
+    expect(whatItSees(score, NOW)).toBe("i've been watching quietly. you're keeping more of your promises than you were a little while ago. don't lose that.");
+  });
 
-    it("does not speak too frequently", () => {
-      const result = generateHigherSelfMessage(
-        makeCtx({
-          trustScore: { stage: "new", current: 60, history: makeHistory(20) },
-          lastHigherSelfDate: "2026-08-13T10:00:00Z",
-          now: new Date("2026-08-14T10:00:00Z"),
-        })
-      );
-      expect(result).toBeNull();
-    });
+  it("sees a hard few days", () => {
+    const score = answers([...times(12, "completed"), ...times(4, "skipped")]);
+    expect(whatItSees(score, NOW)).toBe("the last few days have been hard. that's okay. one small promise today changes the direction.");
+  });
 
-    it("speaks after 7 days", () => {
-      const result = generateHigherSelfMessage(
-        makeCtx({
-          trustScore: { stage: "new", current: 60, history: makeHistory(20) },
-          lastHigherSelfDate: "2026-08-07T10:00:00Z",
-          now: new Date("2026-08-14T10:00:00Z"),
-        })
-      );
-      expect(result).not.toBeNull();
-    });
+  it("doesn't call it the last few days when it was weeks ago", () => {
+    expect(whatItSees(answers([...times(12, "completed"), ...times(4, "skipped")], 14), NOW)).toBeNull();
+  });
 
-    it("detects growth trajectory", () => {
-      const history = [
-        ...makeHistory(10, "skipped"),
-        ...makeHistory(10, "completed"),
-      ];
+  it("sees someone who can be trusted", () => {
+    const score = answers([...times(3, "completed"), "skipped", ...times(8, "completed")]);
+    expect(whatItSees(score, NOW)).toBe("you kept 9 of your last 10 promises. that's someone you can trust.");
+  });
 
-      const result = generateHigherSelfMessage(
-        makeCtx({
-          trustScore: { stage: "new", current: 60, history },
-        })
-      );
+  it("remembers how long it has been", () => {
+    const old = answers(times(6, "completed"), 62);
+    expect(whatItSees(old, NOW)).toBe("it's been 2 months since you started. look how far you've come.");
+  });
+});
 
-      expect(result).not.toBeNull();
-      expect(result!.category).toBe("growth");
-      expect(result!.text).toContain("consistent");
-    });
+describe("when it speaks", () => {
+  beforeEach(() => saved.put("forge:trust_score", answers(times(10, "completed"))));
+  const after = (days: number) => vi.setSystemTime(new Date(NOW.getTime() + days * DAY));
 
-    it("detects setback", () => {
-      const result = generateHigherSelfMessage(
-        makeCtx({
-          trustScore: { stage: "new",
-            current: 30,
-            history: [
-              ...makeHistory(3, "completed"),
-              ...makeHistory(4, "skipped"),
-            ],
-          },
-        })
-      );
+  it("speaks once, then stays quiet for a week", async () => {
+    const message = await loadHigherSelf();
+    expect(message).not.toBeNull();
+    await higherSelfSpoke(message!);
+    after(1);
+    expect(await loadHigherSelf()).toBeNull();
+    after(6);
+    expect(await loadHigherSelf()).toBeNull();
+    after(7);
+    expect(await loadHigherSelf()).not.toBeNull();
+  });
 
-      if (result) {
-        expect(result.category).toBe("setback");
-        expect(result.text).toContain("hard");
-      }
-    });
+  it("is still there when they come back the same day", async () => {
+    const message = await loadHigherSelf();
+    await higherSelfSpoke(message!);
+    expect(await loadHigherSelf()).toBe(message);
+  });
 
-    it("detects high consistency", () => {
-      const result = generateHigherSelfMessage(
-        makeCtx({
-          trustScore: { stage: "new",
-            current: 80,
-            history: makeHistory(10),
-          },
-        })
-      );
-
-      if (result) {
-        expect(result.category).toBe("consistency");
-        expect(result.text).toContain("10");
-      }
-    });
-
-    it("returns heavy weight for growth messages", () => {
-      const history = [
-        ...makeHistory(10, "skipped"),
-        ...makeHistory(10, "completed"),
-      ];
-
-      const result = generateHigherSelfMessage(
-        makeCtx({
-          trustScore: { stage: "new", current: 60, history },
-        })
-      );
-
-      if (result) {
-        expect(result.weight).toBe("heavy");
-      }
-    });
+  it("hasn't spoken until it was seen", async () => {
+    await loadHigherSelf();
+    after(1);
+    expect(await loadHigherSelf()).not.toBeNull();
   });
 });

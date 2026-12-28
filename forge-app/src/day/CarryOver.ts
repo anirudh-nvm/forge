@@ -2,6 +2,9 @@ import type { TodayPlan } from "../types/todayPlan";
 import type { Commitment } from "../types/commitment";
 import { parseTimeToMinutes as timeToMinutes } from "../utils/timeUtils";
 import { extractEntities } from "../brain/pipeline/EntityExtractor";
+import { shortDate } from "../mentor/ToldMemory";
+import { daysBetween, weekday } from "./ForgeDay";
+import { promisesOn } from "./Promises";
 
 /**
  * A promise from an earlier day that wasn't kept and wasn't let go.
@@ -30,12 +33,10 @@ function plannedMinutes(c: Commitment): number {
 }
 
 /**
- * Whether a commitment is still owed. Fixed events (college, a meeting) were
- * tied to their day, and a promise the user let go ("skipped") was a choice,
- * so neither carries. Kept and mostly kept ones are done.
+ * Whether a promise is still owed. One they let go ("skipped") was a choice,
+ * so it doesn't carry. Kept and mostly kept ones are done.
  */
 function isOwed(c: Commitment): boolean {
-  if (c.locked) return false;
   if (c.missReason === "not_important") return false;
   if (!c.completed) return true; // never answered: it silently slipped
   return c.outcome === "notCompleted";
@@ -45,7 +46,8 @@ function isOwed(c: Commitment): boolean {
 export function unkeptPromises(plan: TodayPlan | null, fromDate: string): CarriedPromise[] {
   if (!plan) return [];
   const byTitle = new Map<string, CarriedPromise>();
-  for (const c of plan.commitments) {
+  // College or a meeting was tied to its day; only promises carry.
+  for (const c of promisesOn(plan)) {
     if (!isOwed(c)) continue;
     const title = c.title.replace(SESSION_SUFFIX, "");
     const label = c.label?.replace(SESSION_SUFFIX, "");
@@ -67,13 +69,21 @@ export function formatMinutes(minutes: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
-/** What Forge says when offering yesterday's promises back. */
-export function carryOverQuestion(items: CarriedPromise[]): string {
+/** "yesterday", "friday", or "dec 14" for something longer ago. */
+function dayName(date: string, today: string): string {
+  const ago = daysBetween(date, today);
+  if (ago <= 1) return "yesterday";
+  return ago < 7 ? weekday(date) : shortDate(date);
+}
+
+/** What Forge says when offering an earlier day's promises back. */
+export function carryOverQuestion(items: CarriedPromise[], today: string): string {
   const names = items.map((i) => `${(i.label ?? i.title).toLowerCase()} (${formatMinutes(i.minutes)})`);
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const from = dayName(items[0].fromDate, today);
   return items.length === 1
-    ? `yesterday's ${list} didn't happen. want to carry it into today?`
-    : `a few things from yesterday didn't happen: ${list}. want to carry them into today?`;
+    ? `${from}'s ${list} didn't happen. want to carry it into today?`
+    : `a few things from ${from} didn't happen: ${list}. want to carry them into today?`;
 }
 
 /**

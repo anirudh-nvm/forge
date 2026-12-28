@@ -6,8 +6,10 @@
  */
 import type { Commitment } from "../types/commitment";
 import { isKept } from "../types/commitment";
+import type { TodayPlan } from "../types/todayPlan";
+import { promisesOn } from "../day/Promises";
 import type { LifeSeason } from "../onboarding/OnboardingTypes";
-import { PRIORITY_KEYWORDS } from "../brain/PriorityKeywords";
+import { isAbout, PRIORITY_KEYWORDS } from "../brain/PriorityKeywords";
 
 /** Starting points, by life season. The user can always write their own. */
 export const DIRECTION_SUGGESTIONS: Record<LifeSeason, string[]> = {
@@ -44,17 +46,6 @@ const DIRECTION_AREAS: { pattern: RegExp; areas: string[] }[] = [
   { pattern: /\b(rest|calm|steady|balanced|sleep)/, areas: ["health"] },
 ];
 
-// Activities the planner knows that belong to an area but aren't in the
-// priority keywords (those also steer the prioritizer, so they stay as is).
-const EXTRA_KEYWORDS: Record<string, string[]> = {
-  studies: ["mock", "test", "practice", "pyqs", "course", "prep", "learning", "writing"],
-  work: ["office", "client", "presentation", "admin"],
-  building: ["project", "ship", "launch"],
-  health: ["meditation", "physio", "stretch", "workout", "swim", "cycling"],
-  relationships: ["parents", "mom", "dad"],
-  finances: ["bills", "finances"],
-};
-
 /** Priority areas that serve a direction: the user's own picks plus what the direction names. */
 export function areasFor(direction: string | null, priorities: string[]): string[] {
   const areas = new Set(priorities.filter((p) => p in PRIORITY_KEYWORDS));
@@ -65,22 +56,6 @@ export function areasFor(direction: string | null, priorities: string[]): string
   return [...areas];
 }
 
-function words(text: string): Set<string> {
-  return new Set(text.toLowerCase().split(/[^a-z]+/).filter(Boolean));
-}
-
-/** Whether a commitment is part of the direction. */
-export function servesDirection(c: Pick<Commitment, "title" | "label">, areas: string[]): boolean {
-  const have = words(`${c.title} ${c.label ?? ""}`);
-  for (const area of areas) {
-    for (const keyword of [...(PRIORITY_KEYWORDS[area] ?? []), ...(EXTRA_KEYWORDS[area] ?? [])]) {
-      // multi-word keywords never occur; single words match whole words only
-      if (have.has(keyword) || have.has(`${keyword}s`)) return true;
-    }
-  }
-  return false;
-}
-
 /** "becoming interview ready", or null when the commitment isn't part of it. */
 export function directionFor(
   c: Pick<Commitment, "title" | "label">,
@@ -88,26 +63,16 @@ export function directionFor(
   priorities: string[]
 ): string | null {
   if (!direction) return null;
-  return servesDirection(c, areasFor(direction, priorities)) ? `becoming ${direction}` : null;
+  return isAbout(c, areasFor(direction, priorities)) ? `becoming ${direction}` : null;
 }
 
-export type DirectionEvidence = { kept: number; total: number };
-
-/** Of today's answered promises that serve the direction, how many were kept. */
-export function directionEvidence(
-  commitments: Commitment[],
-  direction: string | null,
-  priorities: string[]
-): DirectionEvidence | null {
+/** What today's kept promises were toward: no second score, and nothing at all when none of them were. */
+export function keptToward(plan: Pick<TodayPlan, "commitments">, direction: string | null, priorities: string[]): string | null {
   if (!direction) return null;
+  const kept = promisesOn(plan).filter(isKept);
   const areas = areasFor(direction, priorities);
-  const linked = commitments.filter((c) => !c.locked && servesDirection(c, areas));
-  if (linked.length === 0) return null;
-  return { kept: linked.filter((c) => c.completed && isKept(c)).length, total: linked.length };
-}
-
-/** Evidence, said plainly: no praise, no judgement. */
-export function directionEvidenceLine(direction: string, e: DirectionEvidence): string {
-  const noun = e.total === 1 ? "promise" : "promises";
-  return `${e.kept} of ${e.total} ${noun} toward becoming ${direction} kept today.`;
+  const toward = kept.filter((c) => isAbout(c, areas)).length;
+  if (toward === 0) return null;
+  const which = toward < kept.length ? `${toward === 1 ? "one" : toward} of them` : toward === 1 ? "it" : toward === 2 ? "both" : "all of them";
+  return `${which} ${toward === 1 ? "was" : "were"} toward becoming ${direction}.`;
 }

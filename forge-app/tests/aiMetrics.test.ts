@@ -93,16 +93,6 @@ describe("AIAnalytics", () => {
     expect(s.cacheMisses).toBe(1);
   });
 
-  it("tracks AI vs deterministic operations", async () => {
-    aiAnalytics.recordOperation("ai");
-    aiAnalytics.recordOperation("ai");
-    aiAnalytics.recordOperation("deterministic");
-
-    const s = aiAnalytics.summary();
-    expect(s.aiUsedPct).toBe(66.7);
-    expect(s.deterministicPct).toBe(33.3);
-  });
-
   it("tracks retries and parse failures", async () => {
     aiAnalytics.recordRetry();
     aiAnalytics.recordRetry();
@@ -313,30 +303,6 @@ describe("debug tracking", () => {
     expect(last.kind).toBe("chat");
   });
 
-  it("records fallback reason when the provider is unconfigured", async () => {
-    const client = new AIClient();
-    const fallback: AIProvider = {
-      name: "deterministic",
-      isConfigured: () => true,
-      status: () => ({ name: "deterministic", model: "rules", configured: true }),
-      async chat() {
-        return { content: "fallback reply", model: "rules" };
-      },
-      async json<T>() {
-        return { data: {} as T, model: "rules" };
-      },
-    };
-    client.setFallback(fallback);
-
-    await client.chat({ messages: [{ role: "user", content: "hi" }] });
-
-    const log = aiAnalytics.debugLog;
-    const last = log[log.length - 1];
-    expect(last.source).toBe("deterministic");
-    expect(last.fallbackReason).toContain("not configured");
-    expect(aiAnalytics.fallbackReason).toContain("not configured");
-  });
-
   it("records error messages on failure", async () => {
     const client = new AIClient(stubProvider({ fail: true }));
     await expect(
@@ -345,7 +311,7 @@ describe("debug tracking", () => {
 
     const last = aiAnalytics.debugLog[aiAnalytics.debugLog.length - 1];
     expect(last.success).toBe(false);
-    expect(last.fallbackReason).toContain("boom");
+    expect(last.error).toContain("boom");
   });
 });
 

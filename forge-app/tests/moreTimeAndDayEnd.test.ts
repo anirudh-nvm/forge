@@ -13,7 +13,7 @@ function t(id: string, kind: TimelineItem["kind"], start: string, end: string): 
   return { id, kind, title: id, startTime: start, endTime: end, locked: false };
 }
 function plan(commitments: Commitment[], timeline: TimelineItem[] = []): TodayPlan {
-  return { greeting: "", summary: [], commitments, timeline, unscheduled: [], warnings: [], recommendation: "", status: "active" };
+  return { commitments, timeline, unscheduled: [], status: "active" };
 }
 const at = (h: number, m = 0) => h * 60 + m;
 
@@ -31,14 +31,14 @@ describe("need more time", () => {
   it("stops at the next commitment, even one already answered", () => {
     const result = planMoreTime(day, "DSA", at(15, 50), 30);
     expect(result).toEqual({ ok: true, newEnd: "4:10 PM", minutes: 10, trimmed: true });
-    expect(moreTimeMessage(result!)).toBe("10 more minutes is all the room before what's next. until 4:10 PM.");
+    expect(moreTimeMessage(result!)).toBe("10 more minutes is all the room before what's next. until 4:10 pm.");
   });
 
   it("says why when there's no room, and changes nothing", () => {
     const tight = plan([c("DSA", "3:00 PM", "4:00 PM"), c("Gym", "4:00 PM", "5:00 PM")]);
     const result = planMoreTime(tight, "DSA", at(15, 55), 15)!;
     expect(result.ok).toBe(false);
-    expect(moreTimeMessage(result)).toBe("gym starts at 4:00 PM, so there's no room to run on. finish here, or adjust today.");
+    expect(moreTimeMessage(result)).toBe("gym starts at 4:00 pm, so there's no room to run on. finish here, or talk to forge.");
   });
 
   it("extends an ended slot from now", () => {

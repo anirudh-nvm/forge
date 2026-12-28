@@ -1,13 +1,12 @@
+import { isAbout } from "../src/brain/PriorityKeywords";
 import { describe, it, expect } from "vitest";
 
 import {
   DIRECTION_SUGGESTIONS,
   areasFor,
-  directionEvidence,
-  directionEvidenceLine,
   directionFor,
+  keptToward,
   normalizeDirection,
-  servesDirection,
 } from "../src/identity/IdentityLink";
 import type { Commitment } from "../src/types/commitment";
 
@@ -39,15 +38,15 @@ describe("linking commitments to the direction", () => {
   it("links activities that serve it and leaves the rest alone", () => {
     const areas = areasFor("interview ready", []);
     for (const t of ["DSA Practice", "Study", "Mock Test", "Coding", "Project"]) {
-      expect(servesDirection(c(t), areas), t).toBe(true);
+      expect(isAbout(c(t), areas), t).toBe(true);
     }
     for (const t of ["Movie", "Lunch", "Call Parents", "Gaming"]) {
-      expect(servesDirection(c(t), areas), t).toBe(false);
+      expect(isAbout(c(t), areas), t).toBe(false);
     }
   });
 
   it("uses the user's own words too", () => {
-    expect(servesDirection(c("Call", { label: "Call mom" }), areasFor("present for my family", []))).toBe(true);
+    expect(isAbout(c("Call", { label: "Call mom" }), areasFor("present for my family", []))).toBe(true);
   });
 
   it("answers why, or stays silent", () => {
@@ -66,19 +65,21 @@ describe("evidence at the end of the day", () => {
     c("Movie", { completed: true, outcome: "completed" }),
   ];
 
-  it("counts only flexible promises that serve the direction", () => {
-    expect(directionEvidence(day, "interview ready", [])).toEqual({ kept: 2, total: 3 });
+  const said = (...commitments: Commitment[]) => keptToward({ commitments }, "interview ready", []);
+  const kept = (title: string) => c(title, { completed: true, outcome: "completed" });
+
+  it("says how many of the kept promises were toward it", () => {
+    expect(said(...day)).toBe("2 of them were toward becoming interview ready.");
+    expect(said(kept("Study"), kept("Movie"))).toBe("one of them was toward becoming interview ready.");
+    expect(said(kept("Study"))).toBe("it was toward becoming interview ready.");
+    expect(said(kept("Study"), kept("Coding"))).toBe("both were toward becoming interview ready.");
+    expect(said(kept("Study"), kept("Coding"), kept("Mock Test"))).toBe("all of them were toward becoming interview ready.");
   });
 
-  it("says it plainly", () => {
-    expect(directionEvidenceLine("interview ready", { kept: 2, total: 3 })).toBe(
-      "2 of 3 promises toward becoming interview ready kept today."
-    );
-    expect(directionEvidenceLine("healthier", { kept: 1, total: 1 })).toBe("1 of 1 promise toward becoming healthier kept today.");
-  });
-
-  it("has nothing to say without a direction or linked promises", () => {
-    expect(directionEvidence(day, null, [])).toBeNull();
-    expect(directionEvidence([c("Movie")], "interview ready", [])).toBeNull();
+  it("says nothing without a direction, or when nothing toward it was kept", () => {
+    expect(keptToward({ commitments: day }, null, [])).toBeNull();
+    expect(said(kept("Movie"))).toBeNull();
+    expect(said(c("Study"), c("Coding", { completed: true, outcome: "notCompleted" }))).toBeNull();
+    expect(said(c("College", { locked: true, completed: true }))).toBeNull();
   });
 });

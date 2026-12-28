@@ -54,7 +54,7 @@ Scheduler
 Creates schedules.
 
 
-Reflection Engine
+Daily Reflection
 
 
 ↓
@@ -154,25 +154,13 @@ Execution
 ↓
 
 
-Timeline
-
-
-↓
-
-
-Memory
+Archived Days
 
 
 ↓
 
 
 Patterns
-
-
-↓
-
-
-Insights
 
 
 ↓
@@ -381,37 +369,37 @@ Contains
 Sentence Splitter
 
 
-Filler Cleaner
-
-
 Entity Extractor
 
 
-Quantity Extractor
+Naming
 
 
-Time Extractor
+When
 
 
-Constraint Extractor
+Place
 
 
-Intent Classifier
+Day Edges
 
 
-Analyzer
+Not Doing
 
 
-Validator
+Other Day
 
 
-Prioritizer
+Event Defaults
+
+
+Read Plan
+
+
+Their Calendar, when they allow it
 
 
 Scheduler
-
-
-Evaluator
 
 
 Responsibilities
@@ -420,7 +408,7 @@ Responsibilities
 Understand.
 
 
-Validate.
+Say what is left out, and why.
 
 
 Schedule.
@@ -447,7 +435,7 @@ Contains
 Session Engine
 
 
-Promise Engine
+Promises
 
 
 Trust Engine
@@ -456,7 +444,10 @@ Trust Engine
 Lifecycle Engine
 
 
-Adjustment Engine
+Place Changes
+
+
+Reminders
 
 
 Responsibilities
@@ -489,10 +480,7 @@ Remember reality.
 Contains
 
 
-Timeline
-
-
-Memory Window
+Archived Days
 
 
 Storage
@@ -522,16 +510,13 @@ Understand behavior.
 Contains
 
 
-Pattern Extractor
+Noticing
 
 
-Insight Builder
+Daily Reflection
 
 
-Prompt Builder
-
-
-Reflection Engine
+Weekly Letter
 
 
 Responsibilities
@@ -564,6 +549,9 @@ Measure experiments.
 Contains
 
 
+Timing Learning
+
+
 Experiment Engine
 
 
@@ -594,13 +582,7 @@ Improve future planning.
 Contains
 
 
-Learning Interpreter
-
-
-Adaptive Planner
-
-
-Planning Profile
+Learning Flow
 
 
 Responsibilities
@@ -642,25 +624,13 @@ Execution
 ↓
 
 
-Timeline
-
-
-↓
-
-
-Memory
+Archived Days
 
 
 ↓
 
 
 Patterns
-
-
-↓
-
-
-Insights
 
 
 ↓
@@ -732,28 +702,31 @@ Uses AI.
 ---
 
 
-## Adjustment Engine
+## Place Changes
 
 
 Owns
 
 
-Mutating schedules.
+Changing a day that is already planned.
 
 
 Guarantees
 
 
-Immutability.
+Times they gave are kept exactly.
 
 
-Validation.
+Nothing overlaps, and nothing lands in the past.
+
+
+Nothing disappears unseen.
 
 
 Never
 
 
-Changes locked commitments.
+Changes what is on their calendar.
 
 
 ---
@@ -795,49 +768,25 @@ Trust always remains between 0 and 100.
 ---
 
 
-## Timeline Engine
+## Lifecycle Engine
 
 
 Owns
 
 
-Historical events.
+Opening Forge, and ending a day.
 
 
 Guarantees
 
 
-Every meaningful state change creates an event.
+Every planned day is archived as it stood when it ended.
 
 
 ---
 
 
-## Memory Window
-
-
-Owns
-
-
-Historical retrieval.
-
-
-Guarantees
-
-
-Returns facts only.
-
-
-Never
-
-
-Analyzes.
-
-
----
-
-
-## Pattern Extractor
+## Timing Learning
 
 
 Owns
@@ -861,7 +810,7 @@ Generates advice.
 ---
 
 
-## Insight Builder
+## Noticing
 
 
 Owns
@@ -873,19 +822,19 @@ Turning patterns into observations.
 Guarantees
 
 
-Every insight is backed by evidence.
+Every observation is backed by evidence, and none is repeated after "not now".
 
 
 ---
 
 
-## Reflection Engine
+## Daily Reflection
 
 
 Owns
 
 
-Mentorship.
+The look back at the end of a day.
 
 
 Guarantees
@@ -927,13 +876,13 @@ Every experiment has measurable outcomes.
 ---
 
 
-## Adaptive Planner
+## Learning Flow
 
 
 Owns
 
 
-Future planning improvements.
+When Forge brings up what it has learned.
 
 
 Guarantees
@@ -945,7 +894,7 @@ Every change requires user approval.
 Never
 
 
-Moves locked commitments.
+Changes a plan by itself.
 
 
 ---
@@ -957,13 +906,16 @@ Moves locked commitments.
 Persistent state is divided by responsibility.
 
 
-forge:todayPlan
+forge:today_plan
 
 
-forge:timeline
+forge:current_session
 
 
-forge:trust
+forge:day_archives
+
+
+forge:trust_score
 
 
 forge:experiments
@@ -972,10 +924,10 @@ forge:experiments
 forge:identity
 
 
-forge:planningProfile
+forge:told_memories
 
 
-No subsystem owns another subsystem's persistence.
+Every key lives in StorageEngine.
 
 
 ---
@@ -1005,13 +957,7 @@ Engine Tests
 ↓
 
 
-Context Tests
-
-
-↓
-
-
-UI
+The Whole App, On A Pretend Phone
 
 
 Business logic should never depend on React components.
@@ -1026,13 +972,13 @@ Business logic should never depend on React components.
 Forge fails safely.
 
 
-Validation failures return the original plan.
+A change that doesn't fit leaves the plan as it was.
 
 
 AI failures fall back gracefully.
 
 
-Storage failures never corrupt memory.
+One damaged entry never costs the others.
 
 
 Every subsystem should degrade without affecting unrelated systems.
@@ -1044,10 +990,13 @@ Every subsystem should degrade without affecting unrelated systems.
 # AI Boundary
 
 
-Artificial Intelligence is permitted only inside the Reflection layer.
+Artificial Intelligence is permitted only in conversation, and inside the Reflection layer.
 
 
 AI may
+
+
+• Understand what they say, write and show
 
 
 • Explain patterns
@@ -1104,16 +1053,16 @@ Scheduler
 ✓ Fixed commitments protected.
 
 
-Adjustment Engine
+Place Changes
 
 
-✓ Immutable.
+✓ Applied only after their tap.
 
 
-✓ Validated.
+✓ No overlaps.
 
 
-✓ Locked commitments cannot move.
+✓ Their calendar cannot move.
 
 
 Trust Engine
@@ -1122,13 +1071,7 @@ Trust Engine
 ✓ Trust ∈ [0,100].
 
 
-Timeline
-
-
-✓ Every state-changing action creates an event.
-
-
-Memory
+Archived Days
 
 
 ✓ Facts only.
@@ -1158,7 +1101,7 @@ The architecture intentionally separates deterministic systems from intelligent 
 Future work should extend existing layers rather than merge responsibilities.
 
 
-New integrations (Calendar, Health, GitHub, Screen Time, Weather) should contribute evidence to the Observation layer.
+New integrations (Health, GitHub, Screen Time, Weather) should contribute evidence to the Observation layer.
 
 
 Everything above should continue functioning without modification.

@@ -4,8 +4,8 @@ import { Logger } from "./debug/Logger";
 export type CacheOptions = {
   ttlMs?: number;
   capacity?: number;
-  onHit?: (key: string) => void;
-  onMiss?: (key: string) => void;
+  onHit?: () => void;
+  onMiss?: () => void;
 };
 
 export type CacheEntry<T> = {
@@ -25,8 +25,8 @@ export type CacheEntry<T> = {
 export class AIRequestCache {
   private readonly ttlMs: number;
   private readonly capacity: number;
-  private readonly onHit?: (key: string) => void;
-  private readonly onMiss?: (key: string) => void;
+  private readonly onHit?: () => void;
+  private readonly onMiss?: () => void;
   private cache = new Map<string, CacheEntry<unknown>>();
 
   constructor(options?: CacheOptions) {
@@ -77,12 +77,12 @@ export class AIRequestCache {
   getOrCompute<T>(key: string, compute: () => Promise<T>): Promise<T> {
     const hit = this.get<T>(key);
     if (hit !== null) {
-      this.onHit?.(key);
+      this.onHit?.();
       Logger.log(`[ai-cache] hit "${key.slice(0, 12)}"`);
       return Promise.resolve(hit);
     }
 
-    this.onMiss?.(key);
+    this.onMiss?.();
     return compute().then((data) => {
       this.set(key, data);
       Logger.log(`[ai-cache] store "${key.slice(0, 12)}"`);
@@ -94,5 +94,3 @@ export class AIRequestCache {
     this.cache.clear();
   }
 }
-
-export const aiRequestCache = new AIRequestCache();

@@ -1,146 +1,48 @@
-import type { TrustScore } from "../types/todayPlan";
-import type { Observation } from "../observation/ObservationTypes";
-import type { Milestone } from "./MilestoneEngine";
+/** The voice of their higher self: something true about how they've been doing, at most once a week. */
+import { addDays, forgeDate } from "../day/ForgeDay";
+import { StorageEngine } from "../storage/StorageEngine";
+import type { TrustEvent, TrustScore } from "../types/todayPlan";
 
-export interface HigherSelfMessage {
-  id: string;
-  text: string;
-  weight: "light" | "medium" | "heavy";
-  category: "growth" | "setback" | "consistency" | "milestone" | "quiet";
-  createdAt: string;
-}
+const QUIET_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-export interface HigherSelfContext {
-  trustScore: TrustScore;
-  observations: Observation[];
-  milestones: Milestone[];
-  daysSinceFirstUse: number;
-  lastHigherSelfDate?: string;
-  now: Date;
-}
+const daysAgo = (event: TrustEvent, now: Date) => (now.getTime() - new Date(event.timestamp).getTime()) / DAY_MS;
+const averageChange = (events: TrustEvent[]) => events.reduce((sum, e) => sum + e.trustChange, 0) / events.length;
+const kept = (e: TrustEvent) => e.outcome === "completed" || e.outcome === "mostlyCompleted";
 
-function daysBetween(a: Date, b: Date): number {
-  return Math.floor(Math.abs(a.getTime() - b.getTime()) / (1000 * 60 * 60 * 24));
-}
-
-function shouldSpeak(ctx: HigherSelfContext): boolean {
-  if (!ctx.lastHigherSelfDate) return true;
-  const last = new Date(ctx.lastHigherSelfDate);
-  const days = daysBetween(ctx.now, last);
-  return days >= 7;
-}
-
-function detectGrowthMessage(ctx: HigherSelfContext): HigherSelfMessage | null {
-  const history = ctx.trustScore.history;
-  if (history.length < 20) return null;
-
-  const recent = history.slice(-10);
-  const older = history.slice(-20, -10);
-
-  const recentAvg = recent.reduce((s, e) => s + e.trustChange, 0) / recent.length;
-  const olderAvg = older.reduce((s, e) => s + e.trustChange, 0) / older.length;
-
-  if (recentAvg > olderAvg + 1) {
-    return {
-      id: `hs_${Date.now()}`,
-      text: `I've been watching quietly. You're becoming much more consistent than you were two months ago. Don't lose that.`,
-      weight: "heavy",
-      category: "growth",
-      createdAt: ctx.now.toISOString(),
-    };
+export function whatItSees({ current, history }: TrustScore, now: Date): string | null {
+  if (history.length >= 20 && averageChange(history.slice(-10)) > averageChange(history.slice(-20, -10)) + 1) {
+    return "i've been watching quietly. you're keeping more of your promises than you were a little while ago. don't lose that.";
   }
 
-  return null;
-}
-
-function detectSetbackMessage(ctx: HigherSelfContext): HigherSelfMessage | null {
-  const history = ctx.trustScore.history;
-  if (history.length < 15) return null;
-
-  const recent = history.slice(-5);
-  const skips = recent.filter((e) => e.outcome === "skipped").length;
-
-  if (skips >= 3) {
-    return {
-      id: `hs_${Date.now()}`,
-      text: "I noticed the last few days have been hard. That's okay. One small commitment today changes the direction.",
-      weight: "medium",
-      category: "setback",
-      createdAt: ctx.now.toISOString(),
-    };
+  const lastFew = history.slice(-5);
+  if (history.length >= 15 && daysAgo(lastFew[0], now) <= QUIET_DAYS && lastFew.filter((e) => e.outcome === "skipped").length >= 3) {
+    return "the last few days have been hard. that's okay. one small promise today changes the direction.";
   }
 
-  return null;
-}
-
-function detectConsistencyMessage(ctx: HigherSelfContext): HigherSelfMessage | null {
-  const history = ctx.trustScore.history;
-  if (history.length < 10) return null;
-
-  const recent = history.slice(-10);
-  const completions = recent.filter((e) => e.outcome === "completed").length;
-
-  if (completions >= 8) {
-    return {
-      id: `hs_${Date.now()}`,
-      text: `You've completed ${completions} of your last 10 sessions. That level of consistency is rare. Keep going.`,
-      weight: "medium",
-      category: "consistency",
-      createdAt: ctx.now.toISOString(),
-    };
+  const lastTen = history.slice(-10);
+  const keptOfTen = lastTen.filter(kept).length;
+  if (lastTen.length === 10 && keptOfTen >= 8) {
+    return `you kept ${keptOfTen} of your last 10 promises. that's someone you can trust.`;
   }
 
-  return null;
-}
-
-function detectMilestoneMessage(ctx: HigherSelfContext): HigherSelfMessage | null {
-  const heavy = ctx.milestones.filter((m) => m.weight >= 8);
-  if (heavy.length === 0) return null;
-
-  const milestone = heavy[0];
-  return {
-    id: `hs_${Date.now()}`,
-    text: `${milestone.title}. ${milestone.description}`,
-    weight: "heavy",
-    category: "milestone",
-    createdAt: ctx.now.toISOString(),
-  };
-}
-
-function detectQuietMessage(ctx: HigherSelfContext): HigherSelfMessage | null {
-  if (ctx.daysSinceFirstUse < 30) return null;
-
-  const months = Math.floor(ctx.daysSinceFirstUse / 30);
-  if (months >= 1 && ctx.trustScore.current >= 60) {
-    return {
-      id: `hs_${Date.now()}`,
-      text: `It's been ${months} month${months > 1 ? "s" : ""} since you started. Look how far you've come.`,
-      weight: "light",
-      category: "quiet",
-      createdAt: ctx.now.toISOString(),
-    };
+  const months = history.length > 0 ? Math.floor(daysAgo(history[0], now) / 30) : 0;
+  if (months >= 1 && current >= 60) {
+    return `it's been ${months} month${months === 1 ? "" : "s"} since you started. look how far you've come.`;
   }
-
   return null;
 }
 
-export function generateHigherSelfMessage(ctx: HigherSelfContext): HigherSelfMessage | null {
-  if (!shouldSpeak(ctx)) return null;
+/** What it would say now. On the day it spoke, that is still what it says. */
+export async function loadHigherSelf(): Promise<string | null> {
+  const [spoke, score] = await Promise.all([StorageEngine.loadHigherSelfSpoke(), StorageEngine.loadTrustScore()]);
+  const today = forgeDate();
+  if (spoke?.on === today) return spoke.text;
+  if (spoke && addDays(spoke.on, QUIET_DAYS) > today) return null;
+  return score ? whatItSees(score, new Date()) : null;
+}
 
-  const growth = detectGrowthMessage(ctx);
-  if (growth) return growth;
-
-  const setback = detectSetbackMessage(ctx);
-  if (setback) return setback;
-
-  const consistency = detectConsistencyMessage(ctx);
-  if (consistency) return consistency;
-
-  const milestone = detectMilestoneMessage(ctx);
-  if (milestone) return milestone;
-
-  const quiet = detectQuietMessage(ctx);
-  if (quiet) return quiet;
-
-  return null;
+/** They saw it, so it stays quiet for a week. */
+export async function higherSelfSpoke(text: string): Promise<void> {
+  await StorageEngine.saveHigherSelfSpoke({ on: forgeDate(), text });
 }

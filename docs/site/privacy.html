@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>privacy · forge</title>
+<meta name="description" content="what forge knows about you, where it goes, and how to delete it.">
+<meta name="theme-color" content="#121212">
+<link rel="canonical" href="https://forgeforu.pages.dev/privacy">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+:root { --bg: #121212; --line: #2a2a2a; --ink: #e8e4de; --muted: #a29d97; }
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto;
+  max-width: 41rem;
+  padding: 1.5rem 1.5rem 4rem;
+  font-family: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-underline-offset: .2em; }
+.brand { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; text-decoration: none; font-weight: 500; font-size: 1.15rem; letter-spacing: -.01em; }
+.brand svg { width: 34px; height: 34px; margin-left: -6px; }
+h1, h2 { font-weight: 500; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: clamp(2.2rem, 7vw, 3rem); margin: 2.5rem 0 .75rem; }
+h2 { font-size: 1.35rem; margin: 2.75rem 0 .75rem; }
+p { margin: 0 0 1rem; text-wrap: pretty; }
+ul { margin: 0 0 1rem; padding-left: 1.2rem; }
+li { margin-bottom: .5rem; }
+.quiet { color: var(--muted); }
+footer { margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--muted); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/" aria-label="forge, home">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-width="4.6" stroke-linecap="round"><path d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26" stroke="#E8E4DE"/><path d="M 45 66.5 L 55 66.5" stroke="#D4A574"/></g></svg>
+    forge
+  </a>
+</header>
+
+<main>
+  <h1>privacy</h1>
+  <p class="quiet">last changed 28 december 2026</p>
+
+  <ul>
+    <li>what forge knows about you is kept on your phone.</li>
+    <li>if you talk to forge, what it needs to answer you goes to google's gemini. forge's server passes it on and keeps none of it.</li>
+    <li>there are no ads, no trackers, and nothing is sold.</li>
+    <li>you can stop, and delete everything, whenever you like.</li>
+  </ul>
+
+  <h2>what stays on your phone</h2>
+  <p>your name, what matters to you and who you're becoming. your plans, and how each promise went. how you felt, what you wrote when you looked back on a day, and your weekly letters. what you told forge to remember. your invite code.</p>
+  <p>there is no forge account, and nobody else has a copy of this. it isn't in your phone's backups either. reminders are set by the phone itself.</p>
+
+  <h2>what goes to google's gemini</h2>
+  <p>only if you add an invite code. without one, nothing you write leaves your phone.</p>
+  <ul>
+    <li><strong>when you talk to forge:</strong> what you write, and any photo, voice note or video you attach. with it go that conversation so far, your name, how you said you feel, who you're becoming and what matters to you, what you told forge to remember, today's plan, and how often you kept your promises in the last four weeks.</li>
+    <li><strong>when you look back on your day:</strong> the names of that day's promises, which of them you kept, and what you write there.</li>
+  </ul>
+  <p>google uses it to work out the answer. under its <a href="https://ai.google.dev/gemini-api/terms#paid-services">terms for paid services</a> it doesn't use it to improve its products, and <a href="https://ai.google.dev/gemini-api/docs/usage-policies">keeps it for 55 days</a> only to catch misuse.</p>
+
+  <h2>what forge's server keeps</h2>
+  <p>a name for your invite code, like "tester 1", a fingerprint of the code, whether it's on, and how many times it was used each day. what you say passes straight through: it isn't stored or logged. the server runs on cloudflare, which sees your internet address, like the host of any website does.</p>
+
+  <h2>your calendar, camera, microphone and photos</h2>
+  <p>forge asks for each one when you first use it, and works without them.</p>
+  <ul>
+    <li><strong>calendar:</strong> after you tap "use my calendar", forge reads what's on it for the day it's planning. it never changes your calendar. the names and times are part of your plan, so they go to gemini when you talk about your day.</li>
+    <li><strong>camera, microphone and photos:</strong> only what you choose to take, record or attach.</li>
+  </ul>
+
+  <h2>stopping, and deleting</h2>
+  <ul>
+    <li><strong>stop using gemini:</strong> in the app, open "what forge knows" and tap "stop using gemini". forge still plans your days.</li>
+    <li><strong>delete one thing:</strong> "what forge knows" lists what you told it. change or delete any of it there.</li>
+    <li><strong>delete everything on your phone:</strong> at the end of "what forge knows", tap "reset forge", or delete the app. otherwise forge keeps about three months of days and a year of letters.</li>
+    <li><strong>delete your invite code from the server:</strong> write to us, and it goes, with its counts.</li>
+  </ul>
+
+  <h2>the waitlist</h2>
+  <p>if you join the waitlist on this website, <a href="https://kit.com/privacy">kit</a> keeps your email address and the promise you wrote, so forge can write to you. every email has a link to leave. write to us to have it all deleted. this website sets no cookies.</p>
+
+  <h2>who forge is for</h2>
+  <p>people who are 18 or over.</p>
+
+  <h2>changes and questions</h2>
+  <p>if this changes, the new version goes here with its date. for questions, or to have something deleted, write to <a href="https://www.instagram.com/forgeforu/">@forgeforu</a> on instagram.</p>
+</main>
+
+<footer>© 2026 forge</footer>
+</body>
+</html>

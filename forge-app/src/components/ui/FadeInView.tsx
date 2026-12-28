@@ -1,50 +1,18 @@
-import { useEffect, useState, ReactNode } from "react";
-import { Animated, StyleSheet, ViewStyle } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Animated, type ViewStyle } from "react-native";
 
-type Props = {
-  children: ReactNode;
-  style?: ViewStyle;
-  delay?: number;
-  duration?: number;
-};
+type Props = { children: ReactNode; style?: ViewStyle; delay?: number; duration?: number };
 
-export default function FadeInView({
-  children,
-  style,
-  delay = 0,
-  duration = 400,
-}: Props) {
-  const [fadeAnim] = useState(() => new Animated.Value(0));
-  const [translateY] = useState(() => new Animated.Value(8));
+/** Something new rising into place. For moments that come once, not for screens opened all day. */
+export default function FadeInView({ children, style, delay = 0, duration = 400 }: Props) {
+  const [shown] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration,
-        delay,
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration,
-        delay,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []);
+    const rising = Animated.timing(shown, { toValue: 1, duration, delay, useNativeDriver: true });
+    rising.start();
+    return () => rising.stop();
+  }, [shown, duration, delay]);
 
-  return (
-    <Animated.View
-      style={[
-        style,
-        {
-          opacity: fadeAnim,
-          transform: [{ translateY }],
-        },
-      ]}
-    >
-      {children}
-    </Animated.View>
-  );
+  const translateY = shown.interpolate({ inputRange: [0, 1], outputRange: [8, 0] });
+  return <Animated.View style={[style, { opacity: shown, transform: [{ translateY }] }]}>{children}</Animated.View>;
 }

@@ -95,7 +95,6 @@ describe("the weekly letter", () => {
       startDate: "2026-12-08",
       endDate: "2026-12-15",
       metrics: [],
-      notes: [],
       createdAt: "2026-12-08T00:00:00Z",
       window: "evening",
     };

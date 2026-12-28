@@ -9,8 +9,11 @@
 import type { Commitment, MissReason } from "../types/commitment";
 import { isKept } from "../types/commitment";
 import type { Experiment } from "../memory/ExperimentTypes";
+import { addDays, weekday } from "../day/ForgeDay";
+import { promisesOn } from "../day/Promises";
 import { attemptsFrom, baseTitle, findTimingInsight, type PastDay } from "../learning/TimingLearning";
-import { areasFor, servesDirection } from "../identity/IdentityLink";
+import { isAbout } from "../brain/PriorityKeywords";
+import { areasFor } from "../identity/IdentityLink";
 import { titlesNotToPropose } from "../learning/LearningFlow";
 
 export type WeeklyLetter = {
@@ -35,8 +38,6 @@ export type LetterInput = {
 export const MIN_DAYS_FOR_LETTER = 3;
 export const LETTER_INTERVAL_DAYS = 7;
 
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-
 const REASON_TEXT: Record<MissReason, string> = {
   ran_out_of_time: "you ran out of time",
   unexpected: "something came up",
@@ -46,24 +47,11 @@ const REASON_TEXT: Record<MissReason, string> = {
   not_important: "it stopped mattering",
 };
 
-function shiftDate(date: string, days: number): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function weekday(date: string): string {
-  return WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
-}
-
 function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** Flexible promises the user made (fixed events like college aren't promises to keep). */
-function promises(day: PastDay): Commitment[] {
-  return day.plan.commitments.filter((c) => !c.locked);
-}
+const promises = (day: PastDay): Commitment[] => promisesOn(day.plan);
 
 function kept(c: Commitment): boolean {
   return c.completed && isKept(c);
@@ -71,7 +59,7 @@ function kept(c: Commitment): boolean {
 
 /** The days the letter covers: the 7 before `today`. */
 export function weekOf(days: PastDay[], today: string): PastDay[] {
-  const from = shiftDate(today, -LETTER_INTERVAL_DAYS);
+  const from = addDays(today, -LETTER_INTERVAL_DAYS);
   return days
     .filter((d) => d.date >= from && d.date < today && promises(d).length > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -170,7 +158,7 @@ function steadyNotice(week: PastDay[]): Notice | null {
 }
 
 function experimentLine(experiments: Experiment[], week: PastDay[], today: string): string | null {
-  const running = experiments.find((e) => e.status === "active" && e.endDate >= shiftDate(today, -1));
+  const running = experiments.find((e) => e.status === "active" && e.endDate >= addDays(today, -1));
   if (!running) return null;
   const attempts = attemptsFrom(week).filter(
     (a) => a.title.toLowerCase() === running.commitmentTitle.toLowerCase() && a.date >= running.startDate
@@ -201,7 +189,7 @@ export function writeWeeklyLetter(input: LetterInput): WeeklyLetter | null {
 
   if (direction) {
     const areas = areasFor(direction, priorities);
-    const linked = all.filter((c) => servesDirection(c, areas));
+    const linked = all.filter((c) => isAbout(c, areas));
     if (linked.length > 0) {
       lines.push(
         linked.length === all.length
@@ -212,7 +200,7 @@ export function writeWeeklyLetter(input: LetterInput): WeeklyLetter | null {
   }
 
   // One thing noticed: the strongest evidence wins.
-  const history = days.filter((d) => d.date >= shiftDate(today, -28) && d.date < today);
+  const history = days.filter((d) => d.date >= addDays(today, -28) && d.date < today);
   // Only promise an experiment Forge would really offer.
   const timing = findTimingInsight(attemptsFrom(history), titlesNotToPropose(experiments, today));
   const timingNotice: Notice | null = timing
@@ -236,11 +224,11 @@ export function writeWeeklyLetter(input: LetterInput): WeeklyLetter | null {
 
   lines.push(keptCount === 0 ? "a quiet week is still a week. we start again tomorrow." : "see you tomorrow.");
 
-  return { weekEnding: shiftDate(today, -1), text: lines.join("\n\n"), createdAt: new Date().toISOString() };
+  return { weekEnding: addDays(today, -1), text: lines.join("\n\n"), createdAt: new Date().toISOString() };
 }
 
 /** Whether it's time for a new letter. */
 export function letterDue(lastWeekEnding: string | null, today: string): boolean {
   if (!lastWeekEnding) return true;
-  return lastWeekEnding <= shiftDate(today, -1 - LETTER_INTERVAL_DAYS);
+  return lastWeekEnding <= addDays(today, -1 - LETTER_INTERVAL_DAYS);
 }

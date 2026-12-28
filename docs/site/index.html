@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>forge: keep the promises you make to yourself</title>
+<meta name="description" content="forge is an accountability app that plans your day around your real life and notices what you keep. no streaks, no guilt. the beta opens early 2027.">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="#121212">
+<meta property="og:type" content="website">
+<meta property="og:title" content="forge: keep the promises you make to yourself">
+<meta property="og:description" content="an accountability app that measures trust, not productivity. join the waitlist for the beta.">
+<meta property="og:image" content="https://forgeforu.pages.dev/og.png">
+<meta property="og:url" content="https://forgeforu.pages.dev/">
+<link rel="canonical" href="https://forgeforu.pages.dev/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+:root {
+  --bg: #121212;
+  --raise: #1a1a1a;
+  --raise-2: #202020;
+  --line: #2a2a2a;
+  --ink: #e8e4de;
+  --muted: #a29d97;
+  --soft: #76716b;
+  --ember: #d4a574;
+  --wrap: min(1160px, 100% - 3rem);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+a { color: inherit; }
+p { margin: 0; }
+.wrap { width: var(--wrap); margin-inline: auto; }
+.skip {
+  position: absolute; left: 1rem; top: -4rem; z-index: 50;
+  background: var(--ink); color: var(--bg);
+  padding: .7rem 1rem; border-radius: 10px;
+}
+.skip:focus { top: .75rem; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 8px; }
+
+/* ---------- header: a translucent layer, content scrolls under it ---------- */
+.top {
+  position: fixed; inset: 0 0 auto; z-index: 20;
+  background: rgba(18, 18, 18, .62);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+.top::after {
+  content: ""; position: absolute; inset: auto 0 -16px; height: 16px; pointer-events: none;
+  background: linear-gradient(rgba(18,18,18,.45), rgba(18,18,18,0));
+}
+.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.brand {
+  display: inline-flex; align-items: center; gap: .5rem;
+  text-decoration: none; font-weight: 500; font-size: 1.15rem; letter-spacing: -.01em;
+  min-height: 44px;
+}
+.brand svg { width: 34px; height: 34px; margin-left: -6px; }
+
+/* ---------- buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 48px; padding: 0 1.3rem;
+  font: inherit; font-weight: 500; font-size: 1rem;
+  border-radius: 999px; border: 1px solid transparent;
+  text-decoration: none; cursor: pointer;
+  transition: transform .12s ease-out, background-color .2s, border-color .2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:active { transform: scale(.97); transition-duration: 60ms; }
+.btn-solid { background: var(--ink); color: var(--bg); }
+.btn-solid:hover { background: #fffaf2; }
+.btn-ghost { color: var(--ink); border-color: #3a3a3a; }
+.btn-ghost:hover { border-color: var(--ink); }
+.btn-sm { height: 44px; padding: 0 1.05rem; font-size: .95rem; }
+.btn[disabled] { opacity: .6; cursor: default; transform: none; }
+
+/* ---------- sections: one idea a screen ---------- */
+main > section {
+  min-height: 100svh;
+  display: flex; align-items: center;
+  padding-block: 6.5rem 4.5rem;
+  position: relative;
+}
+main > section > .wrap { width: var(--wrap); }
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: center;
+}
+.eyebrow { color: var(--muted); font-size: .95rem; margin-bottom: 1.1rem; }
+h1, h2 {
+  margin: 0;
+  font-weight: 500;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1.02; }
+h2 { font-size: clamp(2rem, 3.6vw, 3.1rem); line-height: 1.06; letter-spacing: -.025em; }
+.lede { margin-top: 1.4rem; color: var(--muted); font-size: 1.15rem; max-width: 31rem; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 2rem; }
+
+/* hero enters once */
+[data-enter] > * { animation: enter 1s var(--ease) both; }
+[data-enter] > :nth-child(2) { animation-delay: .07s; }
+[data-enter] > :nth-child(3) { animation-delay: .14s; }
+[data-enter] > :nth-child(4) { animation-delay: .21s; }
+@keyframes enter { from { opacity: 0; transform: translateY(12px); } }
+
+/* ---------- the ring ---------- */
+.ring-stage {
+  position: relative;
+  display: grid; place-items: center;
+  aspect-ratio: 1;
+  width: min(100%, 540px);
+  margin-inline: auto;
+  touch-action: none;
+  user-select: none; -webkit-user-select: none;
+}
+.ring-stage::before {
+  content: ""; position: absolute; inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(212,165,116,.16), rgba(212,165,116,0));
+  opacity: 0; transform: scale(.85);
+  transition: opacity 1.2s var(--ease), transform 1.2s var(--ease);
+}
+.ring-stage.is-closed::before { opacity: 1; transform: scale(1); }
+.ring-stage svg { width: 100%; height: 100%; overflow: visible; }
+.ring-arc {
+  fill: none; stroke: var(--ink); stroke-width: 2.3; stroke-linecap: round;
+  stroke-dasharray: 100; stroke-dashoffset: 100;
+  animation: draw 1.6s .25s var(--ease) forwards;
+  transition: stroke-width .5s var(--ease);
+}
+.is-closed .ring-arc { stroke-width: 2.6; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.ring-line { cursor: grab; outline: none; }
+.ring-line:active { cursor: grabbing; }
+.ring-line .bar { stroke: var(--ember); stroke-width: 2.3; stroke-linecap: round; transition: stroke-width .5s var(--ease); }
+.is-closed .ring-line .bar { stroke-width: 2.6; }
+.ring-line .hit { fill: transparent; }
+.ring-line:focus-visible .focus { opacity: 1; }
+.ring-line .focus { fill: none; stroke: var(--ink); stroke-width: .5; opacity: 0; }
+.ring-hint {
+  position: absolute; left: 50%; bottom: 3%;
+  transform: translateX(-50%);
+  font-size: .9rem; color: var(--soft); white-space: nowrap;
+  transition: opacity .6s var(--ease);
+}
+.ring-hint span { position: absolute; left: 50%; transform: translateX(-50%); transition: opacity .6s var(--ease); }
+.ring-hint .after { opacity: 0; color: var(--muted); }
+.is-closed .ring-hint .before { opacity: 0; }
+.is-closed .ring-hint .after { opacity: 1; }
+
+/* ---------- the app, as it looks ---------- */
+.device {
+  width: min(100%, 330px);
+  margin-inline: auto;
+  aspect-ratio: 330 / 680;
+  border-radius: 52px;
+  padding: 12px;
+  background: linear-gradient(160deg, #2a2a2a, #161616 45%, #0e0e0e);
+  box-shadow: 0 40px 80px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.08);
+}
+.screen {
+  height: 100%;
+  border-radius: 41px;
+  background: #121212;
+  overflow: hidden;
+  padding: 3.1rem 1.25rem 1.25rem;
+  display: flex; flex-direction: column; gap: .9rem;
+  font-size: .88rem;
+  position: relative;
+}
+.screen::before {
+  content: ""; position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  width: 96px; height: 28px; border-radius: 20px; background: #050505;
+}
+.app-day { color: var(--soft); font-size: .78rem; }
+.app-hello { font-size: 1.35rem; letter-spacing: -.02em; line-height: 1.15; margin-top: -.5rem; }
+.app-card {
+  background: var(--raise); border: 1px solid #262626; border-radius: 18px; padding: .85rem .95rem;
+}
+.app-card .k { color: var(--soft); font-size: .74rem; margin-bottom: .3rem; }
+.app-card p { color: #d6d1ca; line-height: 1.4; }
+.app-list { display: grid; gap: .15rem; }
+.app-list .k { color: var(--soft); font-size: .74rem; margin: .2rem 0 .35rem; }
+.app-row { display: flex; align-items: center; gap: .7rem; padding: .55rem .1rem; border-bottom: 1px solid #1f1f1f; }
+.app-row:last-child { border-bottom: 0; }
+.app-row svg { width: 22px; height: 22px; flex: none; }
+.app-row.kept span { color: var(--muted); }
+.app-time { display: flex; gap: .8rem; padding: .3rem .1rem; color: #d6d1ca; }
+.app-time span { width: 2.6rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+.app-letter {
+  margin-top: auto;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--raise-2); border-radius: 14px; padding: .75rem .95rem;
+  color: #d6d1ca;
+}
+.app-letter small { color: var(--soft); font-size: .74rem; }
+
+.steps { list-style: none; margin: 2.2rem 0 0; padding: 0; display: grid; gap: 1.4rem; max-width: 30rem; }
+.steps h3 { margin: 0 0 .25rem; font-size: 1.1rem; font-weight: 500; letter-spacing: -.01em; }
+.steps p { color: var(--muted); }
+
+/* ---------- a month of rings ---------- */
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(.5rem, 1.6vw, 1rem);
+  width: min(100%, 470px);
+  margin-inline: auto;
+}
+.month .dow { text-align: center; color: var(--soft); font-size: .8rem; padding-bottom: .2rem; }
+.month svg { width: 100%; height: auto; display: block; }
+.month .arc { fill: none; stroke: #4a4743; stroke-width: 5; stroke-linecap: round; }
+.month .bar { stroke: var(--ember); stroke-width: 5; stroke-linecap: round; opacity: 0; transform: translateY(10px); transition: opacity .5s var(--ease), transform .7s var(--ease); }
+.month .kept .arc { stroke: var(--ink); transition: stroke .5s var(--ease); }
+.month.is-on .kept .bar { opacity: 1; transform: none; }
+.month:not(.is-on) .kept .arc { stroke: #4a4743; }
+.tally { margin-top: 1.6rem; text-align: center; color: var(--muted); font-size: .95rem; }
+
+/* ---------- the close ---------- */
+.close { text-align: left; }
+form { margin-top: 2rem; max-width: 34rem; }
+label { display: block; font-size: .92rem; color: var(--muted); margin-bottom: .45rem; }
+.row { display: flex; gap: .6rem; }
+input, textarea {
+  width: 100%;
+  font: inherit; color: var(--ink);
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: .8rem 1rem;
+  transition: border-color .2s;
+}
+input { height: 52px; }
+textarea { min-height: 70px; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--soft); }
+input:hover, textarea:hover { border-color: #3a3a3a; }
+input:focus-visible, textarea:focus-visible { outline: none; border-color: var(--ink); }
+.row .btn { height: 52px; flex: none; }
+.extra { margin-top: 1rem; }
+.opt { color: var(--soft); }
+.note { margin-top: .9rem; font-size: .9rem; color: var(--soft); }
+.err { margin-top: .5rem; font-size: .92rem; color: #e6b3a8; }
+.done {
+  margin-top: 2rem; max-width: 34rem;
+  display: flex; gap: 1rem; align-items: center;
+  padding: 1.2rem 1.3rem;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--raise);
+}
+.done svg { width: 46px; height: 46px; flex: none; }
+.done .bar { opacity: 0; transform: translateY(8px); transition: opacity .5s .35s var(--ease), transform .7s .35s var(--ease); }
+.done.is-on .bar { opacity: 1; transform: none; }
+.done p + p { color: var(--muted); margin-top: .2rem; }
+
+footer { border-top: 1px solid #1f1f1f; }
+footer .wrap {
+  display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; justify-content: space-between; align-items: center;
+  padding-block: 1.25rem 1.75rem; color: var(--soft); font-size: .9rem;
+}
+footer a { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+footer a:hover { color: var(--ink); }
+
+@media (max-width: 900px) {
+  .split { grid-template-columns: 1fr; }
+  main > section { min-height: auto; padding-block: 6rem 4rem; }
+  #top { min-height: 100svh; }
+  .hero-copy { order: 1; }
+  .ring-stage { order: 2; width: min(100%, 380px); }
+  #how .device { order: 2; }
+}
+@media (max-width: 520px) {
+  body { font-size: 1rem; }
+  .row { flex-direction: column; }
+  .row .btn, .actions .btn { width: 100%; }
+  .top .btn { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  [data-enter] > * { animation: none; }
+  .ring-arc { animation: none; stroke-dashoffset: 0; }
+  .month .bar, .done .bar, .ring-stage::before, .month .kept .arc { transition: opacity .2s; transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .top { background: #121212; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+</style>
+</head>
+<body>
+<!-- forge waitlist. one idea, told four ways: the ring the ember line closes. -->
+<a class="skip" href="#join">skip to the waitlist</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="forge, back to top">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-width="4.6" stroke-linecap="round"><path d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26" stroke="#E8E4DE"/><path d="M 45 66.5 L 55 66.5" stroke="#D4A574"/></g></svg>
+      forge
+    </a>
+    <a class="btn btn-solid btn-sm" href="#join">join the waitlist</a>
+  </div>
+</header>
+
+<main>
+  <!-- 1. the promise -->
+  <section id="top">
+    <div class="wrap split">
+      <div class="hero-copy" data-enter>
+        <p class="eyebrow">an accountability app · beta early 2027 · iphone and android</p>
+        <h1>keep the promises you make to yourself.</h1>
+        <p class="lede">most apps count what you did. forge notices what you kept, and over a few weeks you start to trust yourself again.</p>
+        <div class="actions">
+          <a class="btn btn-solid" href="#join">join the waitlist</a>
+          <a class="btn btn-ghost" href="#how">see how it works</a>
+        </div>
+      </div>
+
+      <div class="ring-stage" id="ring">
+        <svg viewBox="0 0 100 100">
+          <path class="ring-arc" pathLength="100" d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26"/>
+          <g class="ring-line" id="ring-line" tabindex="0" role="button" aria-pressed="false" aria-label="close the ring: keep a promise">
+            <circle class="hit" cx="50" cy="66.5" r="9"/>
+            <rect class="focus" x="42" y="63" width="16" height="7" rx="3.5"/>
+            <path class="bar" d="M 45 66.5 L 55 66.5"/>
+          </g>
+        </svg>
+        <p class="ring-hint" aria-live="polite"><span class="before">drag the line into the ring</span><span class="after">that's one kept. it adds up.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. how it works -->
+  <section id="how">
+    <div class="wrap split">
+      <div class="device" aria-label="the forge app's today screen">
+        <div class="screen">
+          <p class="app-day">tuesday</p>
+          <p class="app-hello">good evening, maya.</p>
+          <div class="app-card">
+            <p class="k">forge noticed</p>
+            <p>your evenings went better than your mornings this week (4 of 5, against 1 of 4). tomorrow starts at 10.</p>
+          </div>
+          <div class="app-list">
+            <p class="k">today's promises</p>
+            <div class="app-row kept"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-width="7" stroke-linecap="round"><path d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26" stroke="#E8E4DE"/><path d="M 45 66.5 L 55 66.5" stroke="#D4A574"/></g></svg><span>send the internship application</span></div>
+            <div class="app-row kept"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-width="7" stroke-linecap="round"><path d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26" stroke="#E8E4DE"/><path d="M 45 66.5 L 55 66.5" stroke="#D4A574"/></g></svg><span>45 minutes on the stats problem set</span></div>
+            <div class="app-row"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26" fill="none" stroke="#5a5651" stroke-width="7" stroke-linecap="round"/></svg><span>in bed before 1am</span></div>
+          </div>
+          <div class="app-list">
+            <p class="k">this evening</p>
+            <div class="app-time"><span>7:00</span>gym with sam</div>
+            <div class="app-time"><span>9:30</span>stats problem set</div>
+            <div class="app-time"><span>12:40</span>wind down, phone away</div>
+          </div>
+          <div class="app-letter"><span>this week's letter</span><small>sunday</small></div>
+        </div>
+      </div>
+
+      <div>
+        <h2>it plans around your real life, then tells you what it noticed.</h2>
+        <ul class="steps">
+          <li><h3>it reads your actual day</h3><p>your calendar, your classes, your late nights. the plan fits the hours you really have.</p></li>
+          <li><h3>you make a few small promises</h3><p>three things you'll keep today, not a list of twenty you won't.</p></li>
+          <li><h3>it writes to you each week</h3><p>a short letter about what you kept and one thing it noticed. no charts, no scores.</p></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. no streaks -->
+  <section id="month">
+    <div class="wrap split">
+      <div>
+        <h2>no streaks. a bad day doesn't reset anything.</h2>
+        <p class="lede">streak apps make one missed day feel like losing everything. forge keeps the whole month in view, so a rough tuesday is just one open ring among the ones you kept.</p>
+      </div>
+      <div>
+        <div class="month" id="month-grid" aria-label="a month in forge: 21 of 28 promises kept, the missed days scattered, nothing reset"></div>
+        <p class="tally">21 of 28 kept. nothing reset.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. the close -->
+  <section id="join" class="close" tabindex="-1">
+    <div class="wrap">
+      <h2>make your first promise.</h2>
+      <p class="lede">join the waitlist for the beta. if you like, tell forge one promise you keep breaking. it reads every answer.</p>
+
+      <form id="join-form" data-endpoint="https://app.kit.com/forms/10338317/subscriptions" novalidate>
+        <label for="email">your email</label>
+        <div class="row">
+          <input id="email" name="email_address" type="email" autocomplete="email" inputmode="email" placeholder="you@email.com" required aria-describedby="email-err">
+          <button class="btn btn-solid" type="submit">join the waitlist</button>
+        </div>
+        <p class="err" id="email-err" role="alert" hidden></p>
+        <div class="extra">
+          <label for="promise">one promise to yourself you keep breaking <span class="opt">(optional)</span></label>
+          <textarea id="promise" name="fields[promise]" maxlength="280" placeholder="in bed before 1am"></textarea>
+        </div>
+        <p class="note">one email when the beta opens, and a short letter now and then. leave any time.</p>
+      </form>
+
+      <div class="done" id="done" hidden tabindex="-1">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26" stroke="#E8E4DE"/><path class="bar" d="M 45 66.5 L 55 66.5" stroke="#D4A574"/></g></svg>
+        <div><p>you're on the list.</p><p>forge will write when the beta opens. until then, it's on instagram as @forgeforu.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 forge</span>
+    <a href="/privacy">privacy</a>
+    <a href="https://www.instagram.com/forgeforu/" rel="noopener">instagram · @forgeforu</a>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- the ring: drag the ember line home ----------
+     Two independent springs (x, y) in svg units. Apple-style parameters:
+     response (s) and damping ratio. Motion always starts from the live value. */
+  const stage = document.getElementById('ring');
+  const line = document.getElementById('ring-line');
+  const svg = stage.querySelector('svg');
+  const REST = { x: 0, y: 17 };
+  const HOME = { x: 0, y: 0 };
+  const pos = { x: REST.x, y: REST.y }, vel = { x: 0, y: 0 };
+  let target = { ...REST }, cfg = { response: .4, damping: 1 }, raf = 0, last = 0, closed = false;
+
+  const render = () => line.setAttribute('transform', `translate(${pos.x.toFixed(3)} ${pos.y.toFixed(3)})`);
+  render();
+
+  function step(t) {
+    const dt = Math.min(.032, (t - last) / 1000 || .016); last = t;
+    const k = (2 * Math.PI / cfg.response) ** 2, c = 4 * Math.PI * cfg.damping / cfg.response;
+    let moving = false;
+    for (const a of ['x', 'y']) {
+      const n = 4, h = dt / n;
+      for (let i = 0; i < n; i++) { vel[a] += (-k * (pos[a] - target[a]) - c * vel[a]) * h; pos[a] += vel[a] * h; }
+      if (Math.abs(pos[a] - target[a]) > .02 || Math.abs(vel[a]) > .05) moving = true;
+    }
+    render();
+    if (moving) raf = requestAnimationFrame(step);
+    else { pos.x = target.x; pos.y = target.y; vel.x = vel.y = 0; render(); raf = 0; }
+  }
+  function springTo(to, v, opts) {
+    target = to; cfg = opts;
+    if (v) { vel.x = v.x; vel.y = v.y; }
+    if (reduced) { pos.x = to.x; pos.y = to.y; vel.x = vel.y = 0; render(); return; }
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
+  }
+  function setClosed(on) {
+    if (on === closed) return;
+    closed = on;
+    stage.classList.toggle('is-closed', on);
+    line.setAttribute('aria-pressed', String(on));
+    line.setAttribute('aria-label', on ? 'open the ring again' : 'close the ring: keep a promise');
+    if (on && navigator.vibrate) navigator.vibrate(8);
+  }
+
+  // momentum projection, as Apple ships it
+  const project = (v, d = .998) => (v / 1000) * d / (1 - d);
+  const rubber = (o, dim, c = .55) => (o * dim * c) / (dim + c * Math.abs(o));
+  const clampSoft = (v, lo, hi) => v < lo ? lo + rubber(v - lo, 30) : v > hi ? hi + rubber(v - hi, 30) : v;
+
+  let drag = null;
+  line.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    line.setPointerCapture(e.pointerId);
+    cancelAnimationFrame(raf); raf = 0;            // grab it mid-flight, from where it is
+    const scale = 100 / svg.getBoundingClientRect().width;
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y, scale, hist: [{ x: pos.x, y: pos.y, t: e.timeStamp }] };
+    stage.classList.add('is-touched');
+  });
+  line.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const rx = drag.ox + (e.clientX - drag.sx) * drag.scale;
+    const ry = drag.oy + (e.clientY - drag.sy) * drag.scale;
+    pos.x = clampSoft(rx, -26, 26); pos.y = clampSoft(ry, -2, 28);
+    render();
+    drag.hist.push({ x: pos.x, y: pos.y, t: e.timeStamp });
+    if (drag.hist.length > 6) drag.hist.shift();
+    if (Math.hypot(pos.x, pos.y) > 3.5 && closed) setClosed(false);
+  });
+  const release = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const h = drag.hist, a = h[0], b = h[h.length - 1], dt = Math.max(16, b.t - a.t) / 1000;
+    const v = { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt };
+    const tapped = Math.hypot(pos.x - drag.ox, pos.y - drag.oy) < .8;
+    drag = null;
+    if (tapped) { toggle(); return; }
+    const px = pos.x + project(v.x), py = pos.y + project(v.y);
+    const home = Math.hypot(px - HOME.x, py - HOME.y) < Math.hypot(px - REST.x, py - REST.y);
+    const flick = Math.hypot(v.x, v.y) > 40;
+    springTo(home ? HOME : REST, v, { response: .38, damping: flick ? .8 : 1 });
+    setClosed(home);
+  };
+  line.addEventListener('pointerup', release);
+  line.addEventListener('pointercancel', release);
+
+  function toggle() {
+    const home = !closed;
+    springTo(home ? HOME : REST, null, { response: .42, damping: 1 });
+    setClosed(home);
+  }
+  line.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+  });
+
+  // one quiet hint, once, if nobody has touched it
+  if (!reduced) setTimeout(() => {
+    if (stage.classList.contains('is-touched') || closed) return;
+    springTo({ x: 0, y: 11 }, null, { response: .5, damping: 1 });
+    setTimeout(() => { if (!closed && !drag) springTo(REST, null, { response: .6, damping: 1 }); }, 650);
+  }, 2600);
+
+  /* ---------- a month of rings ---------- */
+  const grid = document.getElementById('month-grid');
+  const missed = new Set([3, 8, 9, 16, 20, 24, 27]);   // 21 of 28 kept, misses scattered
+  const ringSvg = (kept, i) => `<svg viewBox="22 24 56 50" aria-hidden="true" class="${kept ? 'kept' : ''}"><path class="arc" d="M 40.46 62.26 A 18 18 0 1 1 59.54 62.26"/><path class="bar" d="M 45 66.5 L 55 66.5" style="transition-delay:${(i * 45) + 'ms'}"/></svg>`;
+  grid.innerHTML = ['m', 't', 'w', 't', 'f', 's', 's'].map(d => `<span class="dow" aria-hidden="true">${d}</span>`).join('')
+    + Array.from({ length: 28 }, (_, i) => ringSvg(!missed.has(i), i)).join('');
+  grid.querySelectorAll('.kept .arc').forEach((p, i) => p.style.transitionDelay = (i * 45) + 'ms');
+  if (reduced || !('IntersectionObserver' in window)) grid.classList.add('is-on');
+  else new IntersectionObserver((es, o) => es.forEach(en => { if (en.isIntersecting) { grid.classList.add('is-on'); o.disconnect(); } }), { threshold: .45 }).observe(grid);
+
+  /* ---------- the form ---------- */
+  const form = document.getElementById('join-form');
+  const email = document.getElementById('email');
+  const err = document.getElementById('email-err');
+  const done = document.getElementById('done');
+  const btn = form.querySelector('button');
+  const showErr = (m) => { err.textContent = m; err.hidden = !m; email.setAttribute('aria-invalid', m ? 'true' : 'false'); };
+  email.addEventListener('blur', () => { if (email.value && !email.validity.valid) showErr('that email doesn’t look quite right.'); });
+  email.addEventListener('input', () => { if (!err.hidden) showErr(''); });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!email.value.trim() || !email.validity.valid) { showErr('that email doesn’t look quite right.'); email.focus(); return; }
+    // Posts to the Kit form "forge waitlist" (single opt-in: no confirm email).
+    const endpoint = form.dataset.endpoint;
+    if (!endpoint) { showErr('the list isn’t connected yet. follow @forgeforu for now.'); return; }
+    btn.disabled = true; btn.textContent = 'joining…';
+    try {
+      const res = await fetch(endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json().catch(() => ({}));
+      if (data.status && data.status !== 'success') throw new Error(data.status);
+      form.hidden = true; done.hidden = false; done.focus();
+      requestAnimationFrame(() => requestAnimationFrame(() => done.classList.add('is-on')));
+    } catch {
+      showErr('that didn’t go through. try again in a moment.');
+      btn.disabled = false; btn.textContent = 'join the waitlist';
+    }
+  });
+})();
+</script>
+</body>
+</html>

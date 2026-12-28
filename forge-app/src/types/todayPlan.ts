@@ -1,22 +1,13 @@
 import type { Commitment, MissReason } from "./commitment";
 import type { TimelineItem } from "./timeline";
-import type { CalendarEvent } from "./calendar";
-import type { NegotiationResult } from "../brain/NegotiationEngine";
-import type { RelationshipStage } from "./companion";
-
-export type PlanStatus = "draft" | "active" | "completed" | "archived";
 
 export type TodayPlan = {
-  greeting: string;
-  summary: string[];
   commitments: Commitment[];
   timeline: TimelineItem[];
+  /** What didn't fit, and why. */
   unscheduled: UnscheduledItem[];
-  warnings: string[];
-  recommendation: string;
-  status: PlanStatus;
-  calendarEvents?: CalendarEvent[];
-  negotiation?: NegotiationResult;
+  /** A draft until they say it looks good. */
+  status: "draft" | "active";
 };
 
 export type UnscheduledItem = {
@@ -34,13 +25,9 @@ export type Session = {
   label?: string;
   scheduledStart: string;
   scheduledEnd: string;
-  actualStart?: string;
-  actualEnd?: string;
   status: SessionStatus;
   outcome?: SessionOutcome;
   missReason?: MissReason;
-  durationMinutes: number;
-  message: string[];
   isProtected: boolean;
 };
 
@@ -55,5 +42,4 @@ export type TrustEvent = {
 export type TrustScore = {
   current: number;
   history: TrustEvent[];
-  stage: RelationshipStage;
 };

@@ -1,63 +1,34 @@
 import type { AIProvider } from "./providers/AIProvider";
 import { GeminiProvider } from "./providers/GeminiProvider";
-import { OpenAIProvider } from "./providers/OpenAIProvider";
 import { AIRequestCache } from "./AIRequestCache";
 import { AIRequestLimiter } from "./AIRequestLimiter";
 import { Logger } from "./debug/Logger";
 import { aiAnalytics } from "./AIAnalytics";
 import { tokenUsage } from "./metrics/TokenUsage";
 import { redactPrompt, type AIOperation } from "./metrics/types";
-import type {
-  ChatParams,
-  ChatResult,
-  JSONResult,
-  ProviderStatus,
-  UsageMetadata,
-} from "./types/AIResponse";
+import type { ChatParams, ChatResult, JSONResult, ProviderStatus, UsageMetadata } from "./types/AIResponse";
 
-export type ProductionOptions = {
+type Options = {
   cache?: AIRequestCache | null;
   limiter?: AIRequestLimiter | null;
-  /** Disable the production layer entirely (used in tests). */
+  /** Ask every time, even for the same words (used in tests). */
   production?: boolean;
 };
 
 /**
- * AIClient — the ONLY thing Forge talks to.
- *
- * Forge never calls Gemini / OpenAI / Claude directly.
- * Everything goes through this single file, so swapping
- * providers is a one-line change.
- *
- * Production layer (Sprint C8.5):
- *  - Request cache: identical prompt within 5 min → zero API calls.
- *  - Rate limiter: burst taps collapse into one request.
+ * The only thing Forge talks to when it needs a mentor's words. It never calls
+ * Gemini or anyone else directly, so changing who answers happens in one place.
+ * The same question within five minutes is asked once, and a burst of taps
+ * becomes one request.
  */
 export class AIClient {
-  private provider: AIProvider;
-  private fallback: AIProvider | null;
   private readonly cache: AIRequestCache | null;
   private readonly limiter: AIRequestLimiter | null;
 
-  constructor(provider?: AIProvider, options?: ProductionOptions) {
-    this.provider = provider ?? new GeminiProvider();
-    this.fallback = null;
-    this.cache =
-      options?.cache === undefined
-        ? new AIRequestCache({
-            onHit: (key) => aiAnalytics.recordCacheHit(key),
-            onMiss: (key) => aiAnalytics.recordCacheMiss(key),
-          })
-        : options.cache;
-    this.limiter = options?.limiter === undefined ? new AIRequestLimiter() : options.limiter;
-    if (options?.production === false) {
-      this.cache = null;
-      this.limiter = null;
-    }
-  }
-
-  getProvider(): AIProvider {
-    return this.provider;
+  constructor(private readonly provider: AIProvider = new GeminiProvider(), { cache, limiter, production = true }: Options = {}) {
+    const counted = { onHit: () => aiAnalytics.recordCacheHit(), onMiss: () => aiAnalytics.recordCacheMiss() };
+    this.cache = !production ? null : cache === undefined ? new AIRequestCache(counted) : cache;
+    this.limiter = !production ? null : limiter === undefined ? new AIRequestLimiter() : limiter;
   }
 
   get name(): string {
@@ -72,165 +43,56 @@ export class AIClient {
     return this.provider.isConfigured();
   }
 
-  async warmup(): Promise<void> {
-    if (this.provider.warmup) {
-      await this.provider.warmup();
-    }
+  chat(params: ChatParams): Promise<ChatResult> {
+    return this.ask("chat", params, () => this.provider.chat(params), (result) => result.content);
   }
 
-  setProvider(provider: AIProvider): void {
-    this.provider = provider;
+  json<T>(params: ChatParams): Promise<JSONResult<T>> {
+    return this.ask("json", params, () => this.provider.json<T>(params), (result) => JSON.stringify(result.data));
   }
 
-  /**
-   * Register a deterministic fallback used when the active
-   * provider is not configured. Forge keeps working offline.
-   */
-  setFallback(provider: AIProvider): void {
-    this.fallback = provider;
-  }
-
-  async chat(params: ChatParams): Promise<ChatResult> {
-    const key = this.keyFor("chat", params);
-    const startedAt = Date.now();
-    const cached = this.wasCached(key);
-    const call = () => this.doChat(params);
-
-    try {
-      const result = this.cache && key
-        ? await this.cache.getOrCompute<ChatResult>(key, () =>
-            this.limiter ? this.limiter.run(key, call) : call()
-          )
-        : await (this.limiter && key ? this.limiter.run(key, call) : call());
-
-      this.recordMetric("chat", params, startedAt, true, cached, result.content);
-      this.recordTokens(result.usage, params.operation);
-      return result;
-    } catch (e) {
-      this.recordMetric("chat", params, startedAt, false, cached, undefined, e);
-      throw e;
-    }
-  }
-
-  async json<T>(params: ChatParams): Promise<JSONResult<T>> {
-    const key = this.keyFor("json", params);
-    const startedAt = Date.now();
-    const cached = this.wasCached(key);
-    const call = () => this.doJson<T>(params);
-
-    try {
-      const result = this.cache && key
-        ? await this.cache.getOrCompute<JSONResult<T>>(key, () =>
-            this.limiter ? this.limiter.run(key, call) : call()
-          )
-        : await (this.limiter && key ? this.limiter.run(key, call) : call());
-
-      this.recordMetric("json", params, startedAt, true, cached, JSON.stringify(result.data));
-      this.recordTokens(result.usage, params.operation);
-      return result;
-    } catch (e) {
-      this.recordMetric("json", params, startedAt, false, cached, undefined, e);
-      throw e;
-    }
-  }
-
-  private wasCached(key: string): boolean {
-    return Boolean(this.cache && key && this.cache.has(key));
-  }
-
-  private recordMetric(
+  private async ask<R extends { usage?: UsageMetadata }>(
     kind: "chat" | "json",
     params: ChatParams,
-    startedAt: number,
-    success: boolean,
-    cached: boolean,
-    response?: string,
-    error?: unknown
-  ): void {
-    const durationMs = Date.now() - startedAt;
-    const fallbackUsed = success && this.fallback && !this.provider.isConfigured();
-    aiAnalytics.recordRequest({
-      operation: (params.operation as AIOperation) ?? "unknown",
-      durationMs,
-      success,
-      cached,
-      source: fallbackUsed ? "deterministic" : "ai",
-      at: startedAt,
-    });
+    call: () => Promise<R>,
+    said: (result: R) => string
+  ): Promise<R> {
+    const key = this.keyFor(kind, params);
+    const at = Date.now();
+    const cached = Boolean(this.cache && key && this.cache.has(key));
+    const once = () => (this.limiter && key ? this.limiter.run(key, call) : call());
+    try {
+      const result = await (this.cache && key ? this.cache.getOrCompute(key, once) : once());
+      this.record(kind, params, { at, cached, response: said(result) });
+      if (result.usage) tokenUsage.record(result.usage.inputTokens, result.usage.outputTokens, operationOf(params));
+      return result;
+    } catch (error) {
+      this.record(kind, params, { at, cached, error });
+      throw error;
+    }
+  }
+
+  private record(kind: "chat" | "json", params: ChatParams, { at, cached, response, error }: { at: number; cached: boolean; response?: string; error?: unknown }): void {
+    const success = response !== undefined;
+    const request = { operation: operationOf(params), durationMs: Date.now() - at, success, cached, at };
+    aiAnalytics.recordRequest(request);
     aiAnalytics.recordDebug({
-      at: startedAt,
+      ...request,
       kind,
-      operation: (params.operation as AIOperation) ?? "unknown",
-      durationMs,
-      success,
-      cached,
-      source: fallbackUsed ? "deterministic" : "ai",
       prompt: redactPrompt(params.messages.map((m) => `${m.role}: ${m.content}`).join("\n")),
-      response: response ? redactPrompt(response) : "",
-      fallbackReason: fallbackUsed
-        ? `${this.provider.name} not configured; used deterministic fallback`
-        : error instanceof Error
-          ? error.message
-          : undefined,
+      response: redactPrompt(response ?? ""),
+      error: error instanceof Error ? error.message : undefined,
     });
-    Logger.log(`[ai-metrics] ${kind} ${success ? "ok" : "fail"} ${cached ? "(cache)" : "(api)"} in ${durationMs}ms`);
-  }
-
-  private recordTokens(usage: UsageMetadata | undefined, operation: string | undefined): void {
-    if (!usage) return;
-    tokenUsage.record(usage.inputTokens, usage.outputTokens, (operation as AIOperation) ?? "unknown");
-  }
-
-  private async doChat(params: ChatParams): Promise<ChatResult> {
-    try {
-      const result = await this.provider.chat(params);
-      Logger.log(`[ai] ${this.provider.name}.chat ok`);
-      return result;
-    } catch (e) {
-      if (this.fallback && !this.provider.isConfigured()) {
-        Logger.warn(`[ai] falling back to deterministic (unconfigured)`);
-        return this.fallback.chat(params);
-      }
-      throw e;
-    }
-  }
-
-  private async doJson<T>(params: ChatParams): Promise<JSONResult<T>> {
-    try {
-      const result = await this.provider.json<T>(params);
-      Logger.log(`[ai] ${this.provider.name}.json ok`);
-      return result;
-    } catch (e) {
-      if (this.fallback && !this.provider.isConfigured()) {
-        Logger.warn(`[ai] falling back to deterministic (unconfigured)`);
-        return this.fallback.json<T>(params);
-      }
-      throw e;
-    }
+    Logger.log(`[ai] ${kind} ${success ? "ok" : "failed"}${cached ? " (cache)" : ""} in ${request.durationMs}ms`);
   }
 
   private keyFor(kind: "chat" | "json", params: ChatParams): string {
-    const content = params.messages
-      .map((m) => `${m.role}:${m.content}`)
-      .join("|");
-    if (!content) return "";
-    return AIRequestCache.keyFor(kind, content, String(params.temperature ?? 0));
+    // Two photos sent with the same words are different requests, and hashing
+    // megabytes on the phone is slow. Attachments are never cached.
+    if (params.messages.some((m) => m.media?.length)) return "";
+    const content = params.messages.map((m) => `${m.role}:${m.content}`).join("|");
+    return content ? AIRequestCache.keyFor(kind, content, String(params.temperature ?? 0)) : "";
   }
 }
 
-export function createDefaultAIClient(): AIClient {
-  return new AIClient(new GeminiProvider());
-}
-
-export function createAIClient(
-  options: { provider?: "gemini" | "openai"; geminiApiKey?: string; openaiApiKey?: string; fallback?: AIProvider; production?: ProductionOptions }
-): AIClient {
-  const provider: AIProvider =
-    options.provider === "openai"
-      ? new OpenAIProvider({ apiKey: options.openaiApiKey })
-      : new GeminiProvider({ apiKey: options.geminiApiKey });
-
-  const client = new AIClient(provider, options.production);
-  if (options.fallback) client.setFallback(options.fallback);
-  return client;
-}
+const operationOf = (params: ChatParams): AIOperation => (params.operation as AIOperation) ?? "unknown";

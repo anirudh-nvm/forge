@@ -3,11 +3,14 @@
  * At most one thing per planning conversation: an experiment that just ended,
  * otherwise a new pattern worth trying. The user always decides.
  */
+import { daysBetween } from "../day/ForgeDay";
 import * as ExperimentEngine from "../memory/ExperimentEngine";
 import type { Experiment } from "../memory/ExperimentTypes";
+import { shortDate } from "../mentor/ToldMemory";
 import { StorageEngine } from "../storage/StorageEngine";
 import {
   attemptsFrom,
+  baseTitle,
   evaluateExperiment,
   experimentFor,
   experimentResultQuestion,
@@ -27,10 +30,6 @@ export type LearningPrompt =
 // After the user declines or finishes an experiment, don't raise the same
 // promise again for a while.
 const QUIET_DAYS = 14;
-
-function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
-}
 
 /**
  * Promises Forge won't propose a timing experiment for today: one is running
@@ -111,6 +110,34 @@ export function resolveExperiment(experiment: Experiment, result: ExperimentResu
   }
   ExperimentEngine.close(experiment.id, result.outcome);
   ExperimentEngine.setAdopted(experiment.id, keep);
+}
+
+/** What they can answer, yes first. */
+export const learningChoices = (prompt: LearningPrompt): [yes: string, no: string] =>
+  prompt.kind === "proposal" ? ["try it", "not now"] : ["keep it", "go back"];
+
+/** Does what they chose, and returns what Forge says to it. */
+export function answerLearning(prompt: LearningPrompt, yes: boolean): string {
+  if (prompt.kind === "proposal") {
+    if (!yes) {
+      declineProposal(prompt.insight);
+      return "okay. i won't bring it up for a while.";
+    }
+    acceptProposal(prompt.insight);
+    return `okay. for the next week i'll plan ${prompt.insight.title.toLowerCase()} in the ${prompt.insight.to} when i can.`;
+  }
+  const { experiment, result } = prompt;
+  resolveExperiment(experiment, result, yes);
+  const name = experiment.commitmentTitle.toLowerCase();
+  return yes ? `done. ${name} stays in the ${experiment.window ?? "same slot"}.` : `okay. ${name} goes back to wherever it fits best.`;
+}
+
+/** What they're trying out with a promise at the moment, if anything. */
+export async function tryingWith(title: string, today: string): Promise<string | null> {
+  await ExperimentEngine.loadExperiments();
+  const name = baseTitle(title).toLowerCase();
+  const running = ExperimentEngine.getActive().find((e) => e.commitmentTitle.toLowerCase() === name && e.endDate >= today);
+  return running ? `trying ${running.title.toLowerCase()} until ${shortDate(running.endDate)}.` : null;
 }
 
 /** Time-of-day preferences for today's plan, from running and kept experiments. */

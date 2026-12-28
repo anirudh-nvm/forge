@@ -10,7 +10,6 @@
  * starts early; forgeDate() then reports that day until the clock catches up.
  */
 export const DAY_START_HOUR = 4;
-export const DEFAULT_WAKE_MINUTES = 8 * 60;
 
 let startedEarly: string | null = null;
 
@@ -41,10 +40,22 @@ export function getStartedEarly(): string | null {
   return startedEarly;
 }
 
-/** After midnight and before the user usually wakes: planning now is likely for after sleep. */
-export function isBeforeWake(now: Date, wakeMinutes: number): boolean {
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  return minutes < wakeMinutes && now.getHours() < 12;
+/** Whole days from one date to another. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
+}
+
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** "monday" */
+export const weekday = (date: string): string => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
+
+/** Up within this long of their usual time is getting up early. */
+const EARLY_RISE = 2 * 60;
+
+/** They probably haven't slept yet, so what they plan now is likely for after they do. */
+export function isStillUp(now: Date, wakeMinutes: number | null): boolean {
+  if (now.getHours() < DAY_START_HOUR) return true;
+  return wakeMinutes !== null && now.getHours() * 60 + now.getMinutes() < wakeMinutes - EARLY_RISE;
 }
 
 /** Today's wake-up time on the calendar date of `now`: where planning starts after sleep. */
@@ -56,7 +67,7 @@ export function wakeTimeOn(now: Date, wakeMinutes: number): Date {
 export function formatWake(wakeMinutes: number): string {
   const h = Math.floor(wakeMinutes / 60);
   const m = wakeMinutes % 60;
-  const period = h >= 12 ? "PM" : "AM";
+  const period = h >= 12 ? "pm" : "am";
   const hour = h % 12 === 0 ? 12 : h % 12;
   return `${hour}:${String(m).padStart(2, "0")} ${period}`;
 }

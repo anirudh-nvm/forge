@@ -45,3 +45,23 @@ export function formatTime(decimalHours: number): string {
   const h = hours > 12 ? hours - 12 : hours === 0 ? 12 : hours;
   return minutes === 0 ? `${h}:00 ${period}` : `${h}:${String(minutes).padStart(2, "0")} ${period}`;
 }
+
+/** "40 minutes", "1 hour", "1h 50m" */
+export function howLong(minutes: number): string {
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h} hour${h === 1 ? "" : "s"}`;
+}
+
+/** "5:00 pm, 40 min": when something is, the way it's said under its name. */
+export function whenItIs({ startTime, endTime }: { startTime: string; endTime: string }): string {
+  const minutes = parseTimeToMinutes(endTime) - parseTimeToMinutes(startTime);
+  // Something that runs into the next day ends before it starts.
+  return `${startTime.toLowerCase()}, ${howLong(minutes < 0 ? minutes + 24 * 60 : minutes).replace(/minutes?$/, "min")}`;
+}
+
+/** "2026-12-27" as "sunday, december 27". */
+export function dayInWords(date: string): string {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).toLowerCase();
+}

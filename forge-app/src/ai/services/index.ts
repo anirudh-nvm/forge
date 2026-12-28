@@ -1,10 +1,8 @@
 import { AIClient } from "../AIClient";
 import { GeminiProvider } from "../providers/GeminiProvider";
-import { OpenAIProvider } from "../providers/OpenAIProvider";
 import { getAIConfig } from "../config/env";
-import { createIntentService, type IntentService } from "./IntentService";
-import { createReflectionService, type ReflectionService } from "./ReflectionService";
-import { createMentorService, type MentorService } from "./MentorService";
+import { inviteCode } from "../InviteCode";
+import { createMentorConversationService, type MentorConversationService } from "./MentorConversationService";
 import { aiAnalytics } from "../AIAnalytics";
 import { tokenUsage } from "../metrics/TokenUsage";
 import { healthScore } from "../metrics/HealthScore";
@@ -12,10 +10,7 @@ import { aiStats } from "../metrics/AIStats";
 
 export type ForgeAIServices = {
   client: AIClient;
-  intent: IntentService;
-  reflection: ReflectionService;
-  mentor: MentorService;
-  configured: boolean;
+  conversation: MentorConversationService;
   metrics: {
     analytics: typeof aiAnalytics;
     tokens: typeof tokenUsage;
@@ -25,41 +20,21 @@ export type ForgeAIServices = {
 };
 
 /**
- * Build the single AI stack Forge uses.
- *
- * Reads keys from .env via EXPO_PUBLIC_ vars. Never hardcodes keys.
- * When no key is present, services fall back to deterministic logic
- * and the app keeps working offline.
+ * The one AI connection Forge uses. It talks to Forge's server with an invite
+ * code; without one, planning and the promises keep working offline.
  */
 export function createForgeAI(): ForgeAIServices {
-  const config = getAIConfig();
-
-  const client =
-    config.provider === "openai"
-      ? new AIClient(
-          new OpenAIProvider({
-            apiKey: config.openaiApiKey,
-            model: config.openaiModel,
-          })
-        )
-      : new AIClient(
-          new GeminiProvider({
-            apiKey: config.geminiApiKey,
-            model: config.geminiModel,
-          })
-        );
-
+  const client = new AIClient(new GeminiProvider({ serverUrl: getAIConfig().serverUrl, invite: inviteCode }));
   return {
     client,
-    intent: createIntentService(client),
-    reflection: createReflectionService(client),
-    mentor: createMentorService(client),
-    configured: client.isConfigured(),
-    metrics: {
-      analytics: aiAnalytics,
-      tokens: tokenUsage,
-      health: healthScore,
-      stats: aiStats,
-    },
+    conversation: createMentorConversationService(client),
+    metrics: { analytics: aiAnalytics, tokens: tokenUsage, health: healthScore, stats: aiStats },
   };
+}
+
+let shared: ForgeAIServices | null = null;
+
+/** The connection every screen shares, made the first time one needs it. */
+export function forgeAI(): ForgeAIServices {
+  return (shared ??= createForgeAI());
 }

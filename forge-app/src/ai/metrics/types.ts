@@ -1,13 +1,10 @@
 export type AIOperation = "planning" | "adjustment" | "reflection" | "mentor" | "unknown";
 
-export type AISource = "ai" | "deterministic";
-
 export interface RequestRecord {
   operation: AIOperation;
   durationMs: number;
   success: boolean;
   cached: boolean;
-  source: AISource;
   at: number;
 }
 
@@ -32,10 +29,10 @@ export interface DebugRequest {
   durationMs: number;
   success: boolean;
   cached: boolean;
-  source: AISource;
   prompt: string;
   response: string;
-  fallbackReason?: string;
+  /** Why there was no answer. */
+  error?: string;
 }
 
 export function redactPrompt(text: string, maxLength = 400): string {
@@ -56,8 +53,6 @@ export interface AnalyticsSummary {
   averageLatencyMs: number;
   fastestMs: number;
   slowestMs: number;
-  aiUsedPct: number;
-  deterministicPct: number;
   retryCount: number;
   parseFailures: number;
   successRate: number;

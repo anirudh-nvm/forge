@@ -1,62 +1,46 @@
 import { useEffect, useState } from "react";
-import { View, Text, StyleSheet, Animated } from "react-native";
+import { Animated, StyleSheet, Text, View } from "react-native";
+import Ring from "../components/ui/Ring";
 import { Colors } from "../constants/colors";
-import { FontFamily, Typography } from "../constants/typography";
+import { LARGEST, Type } from "../constants/typography";
 
-interface Props {
-  onDone: () => void;
-}
+/** As large, and as far above the middle, as on the phone's own launch screen: the mark never moves. */
+const MARK = 107;
+const ABOVE_MIDDLE = 2.6;
 
-export default function SplashScreen({ onDone }: Props) {
-  const [opacity] = useState(() => new Animated.Value(0));
+/** Forge's mark, already there from the launch screen, and its name coming in under it. */
+export default function SplashScreen({ onDone }: { onDone: () => void }) {
+  const [words] = useState(() => new Animated.Value(0));
+  const [all] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
-    Animated.timing(opacity, {
-      toValue: 1,
-      duration: 800,
-      useNativeDriver: true,
-    }).start();
-
+    Animated.timing(words, { toValue: 1, duration: 800, useNativeDriver: true }).start();
     const timer = setTimeout(() => {
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 400,
-        useNativeDriver: true,
-      }).start(() => onDone());
+      Animated.timing(all, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => onDone());
     }, 2200);
-
     return () => clearTimeout(timer);
-  }, [onDone, opacity]);
+  }, [onDone, words, all]);
 
   return (
-    <Animated.View style={[styles.container, { opacity }]}>
-      <Text style={styles.wordmark}>forge</Text>
-      <Text style={styles.tagline}>become someone{"\n"}you can trust .</Text>
-    </Animated.View>
+    <View style={styles.container}>
+      <Animated.View style={[styles.mark, { opacity: all }]}>
+        <Ring kept size={MARK} on={Colors.background} />
+        <Animated.View style={[styles.words, { opacity: words }]}>
+          <Text style={Type.title} maxFontSizeMultiplier={LARGEST}>
+            forge
+          </Text>
+          <Text style={[Type.body, styles.tagline]} maxFontSizeMultiplier={LARGEST}>
+            become someone you can trust.
+          </Text>
+        </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 24,
-  },
-  wordmark: {
-    fontSize: Typography.hero,
-    fontFamily: FontFamily.light,
-    color: Colors.primary,
-    letterSpacing: 6,
-    marginBottom: 24,
-  },
-  tagline: {
-    fontSize: Typography.body,
-    fontFamily: FontFamily.light,
-    color: Colors.muted,
-    lineHeight: 24,
-    textAlign: "center",
-    letterSpacing: 2,
-  },
+  container: { flex: 1, backgroundColor: Colors.background },
+  mark: { position: "absolute", top: "50%", left: 0, right: 0, marginTop: -MARK / 2 - ABOVE_MIDDLE, alignItems: "center" },
+  words: { alignItems: "center", gap: 4, marginTop: 28, paddingHorizontal: 24 },
+  tagline: { textAlign: "center", color: Colors.secondary },
 });

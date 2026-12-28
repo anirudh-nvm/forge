@@ -1,97 +1,48 @@
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { ScrollView, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/types/navigation";
-
-import { Colors } from "../../constants/colors";
-import { FontFamily, Typography } from "../../constants/typography";
+import { inviteCode } from "../../ai/InviteCode";
+import Button from "../../components/ui/Button";
 import FadeInView from "../../components/ui/FadeInView";
+import { EVEN_LINES } from "../../components/ui/Heading";
+import { Colors } from "../../constants/colors";
+import { LARGEST, Type } from "../../constants/typography";
 
-type Nav = NativeStackNavigationProp<RootStackParamList, "OnboardingWelcome">;
-
+/** The first thing Forge ever says. */
 export default function OnboardingWelcome() {
-  const navigation = useNavigation<Nav>();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, "OnboardingWelcome">>();
+  const begin = () =>
+    inviteCode.status() === "on" ? navigation.navigate("OnboardingName") : navigation.navigate("OnboardingCode", { from: "welcome" });
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.hello}>
         <FadeInView delay={100}>
-          <Text style={styles.greeting}>hello.</Text>
-        </FadeInView>
-
-        <FadeInView delay={300}>
-          <Text style={styles.forgeName}>i'm forge.</Text>
-        </FadeInView>
-
-        <FadeInView delay={500}>
-          <Text style={styles.body}>
-            i'll help you stay accountable,{"\n"}
-            adapt your plans,{"\n"}
-            and remember why you started.{"\n"}
-            because discipline shouldn't{"\n"}
-            depend on motivation.
+          <Text style={[Type.title, styles.words]} maxFontSizeMultiplier={LARGEST}>
+            hello.
+          </Text>
+          <Text style={Type.title} accessibilityRole="header" maxFontSizeMultiplier={LARGEST}>
+            i&apos;m forge.
           </Text>
         </FadeInView>
-      </View>
-
-      <FadeInView delay={1200} style={styles.footer}>
-        <Pressable
-          style={styles.button}
-          onPress={() => navigation.navigate("OnboardingName")}
-        >
-          <Text style={styles.buttonText}>let's begin</Text>
-        </Pressable>
+        <FadeInView delay={500}>
+          <Text {...EVEN_LINES} style={[Type.body, styles.words]}>
+            i&apos;ll help you stay accountable, adapt your plans, and remember why you started. because discipline shouldn&apos;t depend on motivation.
+          </Text>
+        </FadeInView>
+      </ScrollView>
+      <FadeInView delay={900} style={styles.footer}>
+        <Button title="let's begin" onPress={begin} />
       </FadeInView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 32,
-    justifyContent: "center",
-  },
-  greeting: {
-    fontSize: Math.round(Typography.title * 1.3),
-    fontFamily: FontFamily.semibold,
-    color: Colors.primary,
-    letterSpacing: -0.5,
-    marginBottom: 24,
-  },
-  forgeName: {
-    fontSize: Typography.hero,
-    fontFamily: FontFamily.semibold,
-    color: Colors.primary,
-    letterSpacing: -1,
-    marginBottom: 24,
-  },
-  body: {
-    fontSize: 17,
-    fontFamily: FontFamily.regular,
-    color: Colors.secondary,
-    lineHeight: 30,
-    letterSpacing: 3,
-    marginBottom: 16,
-  },
-  footer: {
-    paddingHorizontal: 32,
-    paddingBottom: 48,
-  },
-  button: {
-    backgroundColor: Colors.surface,
-    paddingVertical: 16,
-    borderRadius: 20,
-    alignItems: "center",
-  },
-  buttonText: {
-    fontSize: Typography.headline,
-    fontFamily: FontFamily.medium,
-    color: Colors.primary,
-  },
+  container: { flex: 1, backgroundColor: Colors.background },
+  hello: { gap: 24, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 24 },
+  words: { color: Colors.secondary },
+  footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12 },
 });

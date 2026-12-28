@@ -55,7 +55,3 @@ export function aiStats(recentLimit = 50): AIStatsSnapshot {
     recent,
   };
 }
-
-export const timingDashboard = {
-  snapshot: aiStats,
-};

@@ -1,125 +1,51 @@
-import type { TodayPlan, Session } from "../types/todayPlan";
-import type { CalendarEvent } from "../types/calendar";
+import type { TodayPlan } from "../types/todayPlan";
 
+/** Something at a time of its own: college, a meeting, "gym at 6". */
 export interface FixedEvent {
   title: string;
-  /** The user's own words for it ("Call mom", "Study physics"), shown instead of the title. */
-  label?: string;
-  startTime?: string;
-  endTime?: string;
-  confidence: number;
-}
-
-export type ConstraintType =
-  | "before"
-  | "after"
-  | "between"
-  | "morning"
-  | "afternoon"
-  | "evening"
-  | "first_thing"
-  | "late_afternoon"
-  | "anytime";
-
-export interface StructuredConstraint {
-  type: ConstraintType;
-  target?: string;
-  tight?: boolean;
-}
-
-export interface FlexibleTask {
-  title: string;
-  /** The user's own words for it ("Call mom", "Study physics"), shown instead of the title. */
-  label?: string;
-  estimatedMinutes?: number;
-  sessionCount?: number;
-  constraints: StructuredConstraint[];
-  confidence: number;
-}
-
-export interface Constraint {
-  description: string;
-  confidence: number;
-}
-
-export interface Preference {
-  description: string;
-  confidence: number;
-}
-
-export interface Emotion {
-  mood:
-    | "calm"
-    | "busy"
-    | "stressed"
-    | "excited"
-    | "tired"
-    | "unknown";
-  confidence: number;
-}
-
-export interface ConversationAnalysis {
-  fixedEvents: FixedEvent[];
-  flexibleTasks: FlexibleTask[];
-  constraints: Constraint[];
-  preferences: Preference[];
-  emotion: Emotion;
-  rawConversation: string;
-}
-
-export type ExtractedEvent = {
-  type: "fixed_event";
-  name: string;
+  /** Their own words for it ("Call mom", "Study physics"), shown instead of the title. */
   label?: string;
   startTime: string;
   endTime: string;
-  confidence: number;
-  daysFromNow?: number;
-};
+  onCalendar?: boolean;
+}
 
-export type ExtractedTask = {
-  type: "task";
-  name: string;
+/** Something on their calendar that takes their time. */
+export type CalendarEvent = { title: string; start: Date; end: Date };
+
+/** Where in the day something goes: at a time of day, or next to something else. */
+export interface StructuredConstraint {
+  type: "before" | "after" | "first_thing" | "morning" | "afternoon" | "late_afternoon" | "evening" | "night";
+  /** What it goes before or after: "College", "Bedtime". */
+  target?: string;
+}
+
+/** Something Forge finds a place for. Times are day minutes: 18 * 60 is 6 PM, 25 * 60 is 1 AM tonight. */
+export interface FlexibleTask {
+  title: string;
   label?: string;
-  quantity?: number;
-  unit?: string;
+  estimatedMinutes?: number;
   sessionCount?: number;
+  /** Not before this, and done by this. */
+  after?: number;
+  before?: number;
   constraints: StructuredConstraint[];
-  confidence: number;
-  daysFromNow?: number;
-};
-
-export type ExtractedItem = ExtractedEvent | ExtractedTask;
-
-export interface PreprocessorOutput {
-  extractedItems: ExtractedItem[];
-  deferredItems: ExtractedItem[];
-  detectedTimes: string[];
-  detectedDate?: string;
-  matchedPatterns: string[];
-  removedFillers: string[];
-  confidence: number;
+  /** Tried first, and dropped when there's no room: "then dsa", or a time of day that works for them. */
+  prefers?: StructuredConstraint[];
+  /** One of the things they asked Forge to protect. */
+  priority?: boolean;
 }
 
-export interface ValidationResult {
-  isValid: boolean;
-  errors: string[];
-}
+/** A stretch of the day, in day minutes. */
+export type Slot = { start: number; end: number };
 
-export interface NormalizationResult {
-  normalized: string;
-  wasNormalized: boolean;
-}
-
-export interface EvaluatorRule {
-  name: string;
-  passed: boolean;
-  reason: string;
-}
-
-export type LogEntry = {
-  module: string;
-  message: string;
+/** What they said about the day itself. */
+export type DayEdges = {
+  wake?: number;
+  bed?: number;
+  /** The only stretches they have time in. None said: all of it. */
+  free: Slot[];
+  busy: Slot[];
 };
 
 export interface BrainInput {
@@ -127,6 +53,8 @@ export interface BrainInput {
   priorities: string[];
   currentTime: Date;
   calendarEvents?: CalendarEvent[];
+  /** A list they agreed to with the mentor, so every line is something to do. */
+  agreed?: boolean;
   /**
    * Times of day to prefer for flexible tasks, from experiments the user
    * accepted. Keyed by lower-case canonical title. Only applies when the user
@@ -140,16 +68,6 @@ export interface BrainInput {
   afterSleep?: boolean;
 }
 
-export interface BrainDeps {
-  ai?: {
-    chat: <T>(params: import("../ai/types/AIResponse").ChatParams) => Promise<import("../ai/types/AIResponse").JSONResult<T>>;
-    isConfigured: () => boolean;
-  };
-}
-
 export interface BrainOutput {
   todayPlan: TodayPlan;
-  confidence: number;
-  reasoning: string[];
-  logs: LogEntry[];
 }
