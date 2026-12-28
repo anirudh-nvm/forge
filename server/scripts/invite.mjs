@@ -19,7 +19,7 @@ try {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
-  rows = JSON.parse(out.slice(out.indexOf("[")))[0].results;
+  rows = JSON.parse(out.slice(out.indexOf("["))).at(-1).results;
 } catch (e) {
   console.error(`that didn't work:\n${e.stderr || e.stdout || e.message}`);
   process.exit(1);
@@ -34,5 +34,5 @@ if (what === "list") {
 } else if (what === "add") {
   console.log(`${made.code}\n\nsend this to ${label}. it can't be shown again.`);
 } else {
-  console.log(`${label}'s code is ${what}.`);
+  console.log(what === "delete" ? `${label}'s code and its counts are gone.` : `${label}'s code is ${what}.`);
 }

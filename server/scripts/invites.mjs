@@ -3,7 +3,7 @@ import { createHash, randomInt } from "node:crypto";
 /** The same letters as src/codes.ts. */
 export const ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 const LABEL = /^[A-Za-z0-9](?:[A-Za-z0-9 -]{0,38}[A-Za-z0-9])?$/;
-const HOW = 'use: add "tester 1", list, off "tester 1" or on "tester 1". add --local to practise.';
+const HOW = 'use: add "tester 1", list, off "tester 1", on "tester 1" or delete "tester 1". add --local to practise.';
 
 export function newCode() {
   const letters = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
@@ -26,8 +26,12 @@ export function plan(args, today) {
         `AND day > date('${today}', '-14 days') GROUP BY codes.hash ORDER BY made_on, label`,
     };
   }
-  if (!["add", "off", "on"].includes(what) || label === undefined || rest.length > 0) return { problem: HOW };
+  if (!["add", "off", "on", "delete"].includes(what) || label === undefined || rest.length > 0) return { problem: HOW };
   if (!LABEL.test(label)) return { problem: "a label is up to 40 letters, numbers, spaces and dashes." };
+  if (what === "delete") {
+    // Their counts first: they are found by the code.
+    return { sql: `DELETE FROM usage WHERE hash IN (SELECT hash FROM codes WHERE label = '${label}'); DELETE FROM codes WHERE label = '${label}' RETURNING label` };
+  }
   if (what !== "add") return { sql: `UPDATE codes SET is_on = ${what === "on" ? 1 : 0} WHERE label = '${label}' RETURNING label` };
   const code = newCode();
   const hash = createHash("sha256").update(code).digest("hex");
