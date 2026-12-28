@@ -9,7 +9,7 @@ import {
   useAudioRecorderState,
 } from "expo-audio";
 import { Colors } from "../../constants/colors";
-import { FontFamily, Typography } from "../../constants/typography";
+import { Type, typed } from "../../constants/typography";
 import { chooseFromLibrary, discardVoiceNote, takePhotoOrVideo, voiceNote, type Attachment } from "../../media/Attachments";
 import { AttachmentThumb } from "./MessageBubble";
 
@@ -160,7 +160,7 @@ export default function Composer({ value, onChangeText, attachment, onAttachment
       <View>
         <View style={styles.bar}>
           <IconButton icon={{ ios: "xmark", android: "close", web: "close" }} label="discard recording" onPress={() => stop(false)} />
-          <Text style={styles.time}>{`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}</Text>
+          <Text style={[Type.body, styles.time]}>{`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}</Text>
           <View style={styles.wave} accessible accessibilityLabel="recording">
             {levels.map((level, i) => (
               <View key={i} style={[styles.waveBar, { height: 4 + level * 22 }]} />
@@ -168,7 +168,7 @@ export default function Composer({ value, onChangeText, attachment, onAttachment
           </View>
           <IconButton filled icon={{ ios: "arrow.up", android: "arrow_upward", web: "arrow_upward" }} label="send voice note" onPress={() => stop(true)} />
         </View>
-        <Text style={styles.notice}>your recording goes to google&apos;s gemini so forge can hear it.</Text>
+        <Text style={[Type.small, styles.notice]}>your recording goes to google&apos;s gemini so forge can hear it.</Text>
       </View>
     );
   }
@@ -180,10 +180,10 @@ export default function Composer({ value, onChangeText, attachment, onAttachment
       {menuOpen && (
         <View style={styles.menu}>
           <Pressable accessibilityRole="button" style={styles.menuItem} onPress={() => attach(takePhotoOrVideo)}>
-            <Text style={styles.menuText}>take a photo or video</Text>
+            <Text style={Type.body}>take a photo or video</Text>
           </Pressable>
           <Pressable accessibilityRole="button" style={styles.menuItem} onPress={() => attach(chooseFromLibrary)}>
-            <Text style={styles.menuText}>choose from library</Text>
+            <Text style={Type.body}>choose from library</Text>
           </Pressable>
         </View>
       )}
@@ -191,7 +191,7 @@ export default function Composer({ value, onChangeText, attachment, onAttachment
       {attachment && (
         <View style={styles.preview}>
           <AttachmentThumb attachment={attachment} size={64} />
-          <Text style={[styles.notice, styles.previewNotice]}>this goes to google&apos;s gemini so forge can see it.</Text>
+          <Text style={[Type.small, styles.previewNotice]}>this goes to google&apos;s gemini so forge can see it.</Text>
           <IconButton icon={{ ios: "xmark", android: "close", web: "close" }} label="remove attachment" onPress={() => onAttachmentChange(null)} />
         </View>
       )}
@@ -206,7 +206,7 @@ export default function Composer({ value, onChangeText, attachment, onAttachment
           />
         )}
         <TextInput
-          style={styles.input}
+          style={[typed, styles.input]}
           placeholder={canAttach ? "talk, type or show me..." : typeOnlyHint}
           placeholderTextColor={Colors.muted}
           value={value}
@@ -253,24 +253,13 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
     paddingHorizontal: 8,
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
-    color: Colors.primary,
   },
-  time: {
-    alignSelf: "center",
-    minWidth: 38,
-    fontSize: Typography.callout,
-    fontFamily: FontFamily.regular,
-    fontVariant: ["tabular-nums"],
-    color: Colors.primary,
-  },
+  time: { alignSelf: "center", minWidth: 42, fontVariant: ["tabular-nums"] },
   wave: { flex: 1, height: 44, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 3, overflow: "hidden", paddingRight: 8 },
   waveBar: { width: 3, borderRadius: 1.5, backgroundColor: Colors.secondary },
-  notice: { marginTop: 8, textAlign: "center", fontSize: Typography.caption, fontFamily: FontFamily.regular, color: Colors.secondary },
+  notice: { marginTop: 8, paddingHorizontal: 8 },
   menu: { marginBottom: 8, borderRadius: 20, overflow: "hidden", backgroundColor: Colors.surface },
   menuItem: { minHeight: 48, justifyContent: "center", paddingHorizontal: 20 },
-  menuText: { fontSize: Typography.body, fontFamily: FontFamily.regular, color: Colors.primary },
   preview: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 },
-  previewNotice: { flex: 1, marginTop: 0, textAlign: "left" },
+  previewNotice: { flex: 1 },
 });

@@ -11,5 +11,5 @@ export function day(...rows: Row[]): TodayPlan {
   const timeline: TimelineItem[] = commitments.map((c) => ({
     id: c.id, kind: "commitment", title: c.title, startTime: c.startTime, endTime: c.endTime, locked: c.locked, completed: c.completed,
   }));
-  return { greeting: "", summary: [], commitments, timeline, unscheduled: [], warnings: [], recommendation: "", status: "active" };
+  return { commitments, timeline, unscheduled: [], status: "active" };
 }

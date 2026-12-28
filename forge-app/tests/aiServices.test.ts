@@ -1,65 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { AIClient } from "../src/ai/AIClient";
-import { JSON_MODE_INSTRUCTION, withJSONInstruction, asJSONMessages, toJSONChatParams } from "../src/ai/JSONMode";
 import { jsonWithRetry, type JSONCapable } from "../src/ai/RetryEngine";
 import { getAIConfig } from "../src/ai/config/env";
 import { createForgeAI } from "../src/ai/services";
-import { createIntentService } from "../src/ai/services/IntentService";
 import { AIJSONParseError } from "../src/ai/types/AIResponse";
-import type { AIProvider } from "../src/ai/providers/AIProvider";
-import type { Intent } from "../src/ai/IntentTypes";
-import type { TodayPlan } from "../src/types/todayPlan";
-import type { Commitment } from "../src/types/commitment";
-
-function makePlan(): TodayPlan {
-  const college: Commitment = {
-    id: "college",
-    title: "College",
-    startTime: "9:00 AM",
-    endTime: "5:00 PM",
-    completed: false,
-    locked: true,
-    priority: "medium",
-  };
-  return {
-    greeting: "test",
-    summary: [],
-    commitments: [college],
-    timeline: [],
-    unscheduled: [],
-    warnings: [],
-    recommendation: "",
-    status: "active",
-  };
-}
-
-describe("JSONMode", () => {
-  it("exports the strict JSON instruction", () => {
-    expect(JSON_MODE_INSTRUCTION).toContain("ONLY valid JSON");
-    expect(JSON_MODE_INSTRUCTION).toContain("No markdown");
-    expect(JSON_MODE_INSTRUCTION).toContain("no explanation");
-  });
-
-  it("withJSONInstruction appends to a system prompt", () => {
-    const out = withJSONInstruction("You are the intent engine.");
-    expect(out).toContain("You are the intent engine.");
-    expect(out).toContain(JSON_MODE_INSTRUCTION);
-  });
-
-  it("asJSONMessages builds system + user messages", () => {
-    const msgs = asJSONMessages("sys", "user text");
-    expect(msgs).toHaveLength(2);
-    expect(msgs[0]).toMatchObject({ role: "system", content: expect.stringContaining("ONLY valid JSON") });
-    expect(msgs[1]).toMatchObject({ role: "user", content: "user text" });
-  });
-
-  it("toJSONChatParams sets low temperature for machines", () => {
-    const params = toJSONChatParams("sys", "user");
-    expect(params.temperature).toBe(0.2);
-    expect(params.maxTokens).toBe(2048);
-    expect(params.messages[0].content).toContain(JSON_MODE_INSTRUCTION);
-  });
-});
 
 describe("RetryEngine", () => {
   it("succeeds on the first attempt", async () => {
@@ -151,74 +94,9 @@ describe("env config", () => {
 });
 
 describe("createForgeAI", () => {
-  it("builds the full service stack and reports unconfigured without a code", () => {
+  it("reports unconfigured without a code", () => {
     const ai = createForgeAI();
     expect(ai.client.isConfigured()).toBe(false);
-    expect(typeof ai.intent.understand).toBe("function");
-    expect(typeof ai.reflection.reflect).toBe("function");
-    expect(typeof ai.mentor.advise).toBe("function");
-  });
-});
-
-describe("IntentService", () => {
-  it("falls back to deterministic when AI is unconfigured", async () => {
-    const client = new AIClient();
-    const service = createIntentService(client);
-
-    const result = await service.understand("college till 2", makePlan());
-    expect(result.source).toBe("deterministic");
-    expect(result.resolution.status).toBe("resolved");
-    expect(result.intent?.type).toBe("modify_commitment");
-    expect(
-      result.intent?.type === "modify_commitment" ? result.intent.target.toLowerCase() : ""
-    ).toBe("college");
-    expect(result.apply?.changes.length).toBeGreaterThan(0);
-  });
-
-  it("uses the AI path when the client is configured", async () => {
-    const stub: AIProvider = {
-      name: "gemini",
-      isConfigured: () => true,
-      status: () => ({ name: "gemini", model: "m", configured: true }),
-      async chat() {
-        return { content: "", model: "m" };
-      },
-      async json<T>(params: { messages: { role: "system" | "user" | "assistant"; content: string }[]; temperature?: number; maxTokens?: number }) {
-        const intent = {
-          type: "modify_commitment",
-          target: "College",
-          changes: { endTime: "2:00 PM" },
-          confidence: 0.97,
-        } as T;
-        return { data: intent, model: "m" };
-      },
-    };
-    const client = new AIClient(stub);
-    const service = createIntentService(client);
-
-    const result = await service.understand("college till 2", makePlan());
-    expect(result.source).toBe("ai");
-    expect(result.intent?.type).toBe("modify_commitment");
-    expect(result.apply?.changes.length).toBeGreaterThan(0);
-  });
-
-  it("falls back to deterministic when AI returns an invalid intent", async () => {
-    const stub: AIProvider = {
-      name: "gemini",
-      isConfigured: () => true,
-      status: () => ({ name: "gemini", model: "m", configured: true }),
-      async chat() {
-        return { content: "", model: "m" };
-      },
-      async json<T>() {
-        return { data: { nonsense: true } as T, model: "m" };
-      },
-    };
-    const client = new AIClient(stub);
-    const service = createIntentService(client);
-
-    const result = await service.understand("college till 2", makePlan());
-    expect(result.source).toBe("deterministic");
-    expect(result.resolution.status).toBe("resolved");
+    expect(typeof ai.conversation.respond).toBe("function");
   });
 });

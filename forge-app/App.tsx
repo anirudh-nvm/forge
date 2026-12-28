@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import * as LaunchScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { Colors } from "./src/constants/colors";
-import type { RootStackParamList } from "./src/types/navigation";
-import { ForgeProvider } from "./src/context/ForgeContext";
-import { OnboardingProvider } from "./src/context/OnboardingContext";
-import { ConversationProvider } from "./src/ai/ConversationProvider";
-import { StorageEngine } from "./src/storage/StorageEngine";
-import { checkLifecycleState } from "./src/engine/LifecycleEngine";
-import { getAIConfig } from "@/ai/config/env";
-import { inviteCode } from "./src/ai/InviteCode";
+import { getAIConfig } from "./src/ai/config/env";
 import DeveloperAIPanel from "./src/components/dev/DeveloperAIPanel";
+import { Colors } from "./src/constants/colors";
+import "./src/constants/fonts";
 import { AIDevPanelProvider } from "./src/context/AIDevPanelContext";
-import SplashScreen from "./src/screens/SplashScreen";
+import { OnboardingProvider } from "./src/context/OnboardingContext";
+import { OpenForge } from "./src/context/OpenForge";
+import { firstScreen, type Opening } from "./src/engine/LifecycleEngine";
+import type { RootStackParamList } from "./src/types/navigation";
 
+import SplashScreen from "./src/screens/SplashScreen";
 import ConversationScreen from "./src/screens/ConversationScreen";
 import TodayScreen from "./src/screens/TodayScreen";
 import TalkScreen from "./src/screens/TalkScreen";
@@ -31,64 +30,30 @@ import OnboardingLifeSeason from "./src/screens/onboarding/OnboardingLifeSeason"
 import OnboardingDirection from "./src/screens/onboarding/OnboardingDirection";
 import OnboardingPriorities from "./src/screens/onboarding/OnboardingPriorities";
 import OnboardingPersonality from "./src/screens/onboarding/OnboardingPersonality";
-import OnboardingReady from "./src/screens/onboarding/OnboardingReady";
 import OnboardingExplainer from "./src/screens/onboarding/OnboardingExplainer";
+
+// The phone's own launch screen stays up until Forge knows what to show.
+void LaunchScreen.preventAutoHideAsync().catch(() => {});
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-type RouteDecision =
-  | { route: "OnboardingWelcome" }
-  | { route: "Today" }
-  | { route: "Conversation" };
-
-async function decideInitialRoute(): Promise<RouteDecision> {
-  try {
-    const onboardingComplete = await Promise.race([
-      StorageEngine.isOnboardingComplete(),
-      new Promise<boolean>((r) => setTimeout(() => r(false), 2000)),
-    ]);
-    if (!onboardingComplete) return { route: "OnboardingWelcome" };
-
-    const lifecycle = await Promise.race([
-      checkLifecycleState(new Date()),
-      new Promise<{ hasPlan: boolean }>((r) => setTimeout(() => r({ hasPlan: false }), 2000)),
-    ]);
-    return lifecycle.hasPlan ? { route: "Today" } : { route: "Conversation" };
-  } catch {
-    return { route: "Conversation" };
-  }
-}
-
-export default function App() {
-  const [routeDecision, setRouteDecision] = useState<RouteDecision | null>(null);
-  const [splashDone, setSplashDone] = useState(false);
+function Opened({ opening }: { opening: Opening }) {
+  // "forge" greets them once a day. After that, opening it goes straight to the day.
+  const [greeting, setGreeting] = useState(opening.startsDay);
   const [devPanelOpen, setDevPanelOpen] = useState(false);
   const devPanelEnabled = getAIConfig().devPanel;
 
-  const handleSplashDone = useCallback(() => setSplashDone(true), []);
+  useEffect(() => LaunchScreen.hide(), []);
+  const begin = useCallback(() => setGreeting(false), []);
 
-  useEffect(() => {
-    // The code is read first, so no screen opens thinking there is none.
-    Promise.all([decideInitialRoute(), inviteCode.load()]).then(([route]) => setRouteDecision(route));
-  }, []);
-
-  if (!splashDone) return <SplashScreen onDone={handleSplashDone} />;
-  if (routeDecision === null) return null;
-
-  const initialRouteName = routeDecision.route;
+  if (greeting) return <SplashScreen onDone={begin} />;
 
   return (
-    <ConversationProvider>
-      <ForgeProvider>
-        <OnboardingProvider>
-          <AIDevPanelProvider
-            enabled={devPanelEnabled}
-            onOpen={() => setDevPanelOpen(true)}
-          >
-          <NavigationContainer>
-            <StatusBar style="light" />
+    <OnboardingProvider>
+      <AIDevPanelProvider enabled={devPanelEnabled} onOpen={() => setDevPanelOpen(true)}>
+        <NavigationContainer>
           <Stack.Navigator
-            initialRouteName={initialRouteName}
+            initialRouteName={firstScreen(opening)}
             screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: Colors.background },
@@ -103,7 +68,6 @@ export default function App() {
             <Stack.Screen name="OnboardingDirection" component={OnboardingDirection} />
             <Stack.Screen name="OnboardingPriorities" component={OnboardingPriorities} />
             <Stack.Screen name="OnboardingPersonality" component={OnboardingPersonality} />
-            <Stack.Screen name="OnboardingReady" component={OnboardingReady} />
             <Stack.Screen name="OnboardingExplainer" component={OnboardingExplainer} />
             <Stack.Screen name="Today" component={TodayScreen} />
             <Stack.Screen name="Conversation" component={ConversationScreen} />
@@ -114,16 +78,18 @@ export default function App() {
             <Stack.Screen name="WeeklyLetter" component={WeeklyLetterScreen} />
             <Stack.Screen name="Known" component={KnownScreen} />
           </Stack.Navigator>
-          </NavigationContainer>
-          {devPanelEnabled && (
-            <DeveloperAIPanel
-              visible={devPanelOpen}
-              onClose={() => setDevPanelOpen(false)}
-            />
-          )}
-          </AIDevPanelProvider>
-        </OnboardingProvider>
-      </ForgeProvider>
-    </ConversationProvider>
+        </NavigationContainer>
+        {devPanelEnabled && <DeveloperAIPanel visible={devPanelOpen} onClose={() => setDevPanelOpen(false)} />}
+      </AIDevPanelProvider>
+    </OnboardingProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <>
+      <StatusBar style="light" />
+      <OpenForge>{(opening) => <Opened opening={opening} />}</OpenForge>
+    </>
   );
 }

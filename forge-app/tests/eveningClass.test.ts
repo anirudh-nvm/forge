@@ -1,3 +1,4 @@
+import { clashIn } from "../src/day/CurrentWarnings";
 import { describe, expect, it, vi } from "vitest";
 import { generatePlan } from "../src/brain/Brain";
 import { displayTitle } from "../src/types/commitment";
@@ -33,7 +34,7 @@ describe("an evening class, then reading before bed", () => {
     expect(parseTimeToDecimal(reading[0].endTime)).toBeLessThanOrEqual(26.5);
     expect(todayPlan.commitments).toHaveLength(2);
     expect(todayPlan.unscheduled).toEqual([]);
-    expect(todayPlan.warnings.join(" ")).not.toMatch(/overlap/i);
+    expect(clashIn(todayPlan.commitments)).toBeNull();
   });
 
   it("calls it a class, as they did", async () => {
@@ -55,21 +56,9 @@ describe("an evening class, then reading before bed", () => {
     const { find } = await plan("college at 7pm");
     expect(find(/college/i)[0].endTime).toBe("8:00 PM");
   });
-
-  it("keeps a class the AI understood without an end time", async () => {
-    const contract = {
-      fixedEvents: [{ title: "Class", startTime: "7:00 PM" }], flexibleTasks: [], deadlines: [], constraints: [],
-      questions: [], assumptions: [], clarifications: [], missing: [], preferences: [], confidence: 0.95,
-    };
-    const { todayPlan } = await generatePlan(
-      { conversation: "class at 7pm", priorities: [], currentTime: evening },
-      { ai: { isConfigured: () => true, chat: async () => ({ data: contract }) } } as never
-    );
-    expect(todayPlan.commitments.map((c) => [c.startTime, c.endTime])).toEqual([["7:00 PM", "8:00 PM"]]);
-  });
 });
 
 it("says a clash in plain words", async () => {
   const { todayPlan } = await plan("office 9am to 1pm, meeting 12pm to 2pm", new Date(2026, 11, 23, 7, 0));
-  expect(todayPlan.warnings.find((w) => /overlap/.test(w))).toMatch(/^office overlaps meeting from 12:00 PM to 1:00 PM$/i);
+  expect(clashIn(todayPlan.commitments)).toMatch(/^office overlaps meeting from 12:00 PM to 1:00 PM$/i);
 });

@@ -1,21 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-const scheduled = vi.hoisted(() => [] as { id: string; type: string; at: Date }[]);
-vi.mock("expo-notifications", () => ({
-  setNotificationHandler: () => {},
-  getPermissionsAsync: async () => ({ status: "granted" }),
-  cancelAllScheduledNotificationsAsync: async () => void (scheduled.length = 0),
-  scheduleNotificationAsync: async (n: { content: { data: { commitmentId: string; type: string } }; trigger: { date: Date } }) =>
-    void scheduled.push({ id: n.content.data.commitmentId, type: n.content.data.type, at: n.trigger.date }),
-  SchedulableTriggerInputTypes: { DATE: "date", DAILY: "daily" },
-}));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
 }));
 
 import { activeSessionId, confirmChanges, letGo, sessionAfter } from "../src/day/ApplyChanges";
 import { placeChanges, type DayChange } from "../src/day/PlaceChanges";
-import { schedulePlanReminders } from "../src/engine/NotificationEngine";
 import type { Session } from "../src/types/todayPlan";
 import { day } from "./helpers/day";
 
@@ -53,18 +43,11 @@ describe("update today", () => {
     const again = confirmChanges(shown.plan, shown, changes, NOW);
     expect(again.ok ? again.plan : again.placed.plan).toEqual(shown.plan);
   });
-
-  it("opens a finished day again when something is added", () => {
-    const over = { ...day(["Gym", "1:00 PM", "2:00 PM", { completed: true, outcome: "completed" }]), status: "completed" as const };
-    const add: DayChange[] = [{ type: "add", title: "tea" }];
-    const result = confirmChanges(over, placeChanges(over, add, NOW), add, NOW);
-    expect(result).toMatchObject({ ok: true, plan: { status: "active" } });
-  });
 });
 
 describe("a session opened before the change", () => {
   const session = (over: Partial<Session> = {}): Session => ({
-    id: "gym", title: "Gym", scheduledStart: "6:00 PM", scheduledEnd: "7:00 PM", status: "scheduled", durationMinutes: 90, message: [], isProtected: false, ...over,
+    id: "gym", title: "Gym", scheduledStart: "6:00 PM", scheduledEnd: "7:00 PM", status: "scheduled", isProtected: false, ...over,
   });
   const at = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
 
@@ -90,22 +73,4 @@ it("lists what was let go, as it was before", () => {
   const before = plan();
   const placed = placeChanges(before, [{ type: "drop", id: "gym", tomorrow: true }, { type: "drop", id: "dsa", mistake: true }], NOW);
   expect(letGo(before, placed.plan)).toEqual([{ commitment: before.commitments[0], outcome: "notCompleted" }]);
-});
-
-describe("reminders after a change", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it("leaves out what is finished or let go", async () => {
-    vi.setSystemTime(new Date(2026, 11, 22, 15, 10));
-    const dropped = placeChanges(plan(), [{ type: "drop", id: "gym" }], NOW).plan;
-    await schedulePlanReminders(dropped.commitments);
-    expect(scheduled.map((s) => s.id)).toEqual(["dsa", "dsa"]);
-  });
-
-  it("lands tonight, not tomorrow night, after midnight", async () => {
-    vi.setSystemTime(new Date(2026, 11, 23, 1, 0));
-    await schedulePlanReminders(day(["Reading", "1:30 AM", "2:00 AM"]).commitments);
-    expect(scheduled.map((s) => s.at)).toEqual([new Date(2026, 11, 23, 1, 30), new Date(2026, 11, 23, 2, 0)]);
-  });
 });

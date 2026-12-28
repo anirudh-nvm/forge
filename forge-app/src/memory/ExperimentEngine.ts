@@ -1,11 +1,4 @@
-import type {
-  Experiment,
-  ExperimentStatus,
-  ExperimentOutcome,
-  ExperimentMetric,
-  ExperimentSummary,
-  LearningReport,
-} from "./ExperimentTypes";
+import type { Experiment, ExperimentMetric, ExperimentOutcome } from "./ExperimentTypes";
 import { StorageEngine } from "../storage/StorageEngine";
 import { addDays, forgeDate } from "../day/ForgeDay";
 
@@ -38,14 +31,6 @@ export function getActive(): Experiment[] {
   return experiments.filter((e) => e.status === "active");
 }
 
-export function getCompleted(): Experiment[] {
-  return experiments.filter((e) => e.status === "completed");
-}
-
-export function getById(id: string): Experiment | undefined {
-  return experiments.find((e) => e.id === id);
-}
-
 export function create(params: {
   title: string;
   hypothesis: string;
@@ -66,7 +51,6 @@ export function create(params: {
     endDate: addDays(startDate, params.durationDays),
     metrics: params.metrics.map((m) => ({ ...m })),
     window: params.window,
-    notes: [],
     createdAt: new Date().toISOString(),
   };
 
@@ -81,15 +65,6 @@ export function activate(id: string): Experiment | undefined {
 
   experiment.status = "active";
   experiment.startDate = todayStr();
-  persist();
-  return experiment;
-}
-
-export function addNote(id: string, note: string): Experiment | undefined {
-  const experiment = experiments.find((e) => e.id === id);
-  if (!experiment) return undefined;
-
-  experiment.notes.push(note);
   persist();
   return experiment;
 }
@@ -141,44 +116,6 @@ export function cancel(id: string): Experiment | undefined {
   experiment.closedAt = new Date().toISOString();
   persist();
   return experiment;
-}
-
-export function getSummary(): ExperimentSummary {
-  const active = experiments.filter((e) => e.status === "active").length;
-  const completed = experiments.filter((e) => e.status === "completed");
-  const successful = completed.filter((e) => e.outcome === "successful").length;
-  const failed = completed.filter((e) => e.outcome === "failed").length;
-  const inconclusive = completed.filter((e) => e.outcome === "inconclusive").length;
-
-  return {
-    total: experiments.length,
-    active,
-    completed: completed.length,
-    successful,
-    failed,
-    inconclusive,
-  };
-}
-
-export function getLearningReport(): LearningReport {
-  const summary = getSummary();
-  const completed = experiments.filter((e) => e.status === "completed");
-
-  const successfulPatterns = completed
-    .filter((e) => e.outcome === "successful")
-    .map((e) => `${e.title}: ${e.hypothesis}`);
-
-  const failedPatterns = completed
-    .filter((e) => e.outcome === "failed")
-    .map((e) => `${e.title}: ${e.hypothesis}`);
-
-  return {
-    generatedAt: new Date().toISOString(),
-    experiments: [...experiments],
-    summary,
-    successfulPatterns,
-    failedPatterns,
-  };
 }
 
 export function reset(): void {

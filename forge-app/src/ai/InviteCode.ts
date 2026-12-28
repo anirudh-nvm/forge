@@ -69,6 +69,11 @@ export function createInviteCode(serverUrl: string | undefined) {
       }
       return answer;
     },
+    /** They don't want what they say to go to the AI any more. */
+    async remove(): Promise<void> {
+      await StorageEngine.saveInviteCode(null);
+      set(null, false);
+    },
     /** Notices a code that was switched off, or back on, since last time. */
     async recheck(): Promise<void> {
       await invite.load();

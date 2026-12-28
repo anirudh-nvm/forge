@@ -3,13 +3,13 @@
  * what should change; this decides where everything goes. Times the user gave
  * are kept exactly, nothing lands in the past, and nothing disappears unseen.
  */
-import { extractEntities } from "../brain/pipeline/EntityExtractor";
 import { usualMinutes } from "../brain/pipeline/EventDefaults";
-import { displayTitle, isKept, type Commitment, type MissReason } from "../types/commitment";
+import { activityIn, sameName } from "../brain/pipeline/Naming";
+import { isKept, nameOf, type Commitment, type MissReason } from "../types/commitment";
 import type { TimelineItem } from "../types/timeline";
 import type { TodayPlan } from "../types/todayPlan";
-import { DEFAULT_WAKE_MINUTES } from "./ForgeDay";
-import { formatTime, parseTimeToMinutes } from "../utils/timeUtils";
+import { isOnCalendar, isPromise } from "./Promises";
+import { formatTime, parseTimeToMinutes, whenItIs } from "../utils/timeUtils";
 
 export type DayPart = "morning" | "afternoon" | "evening";
 
@@ -28,6 +28,7 @@ export type ChangeRow = {
   id: string;
   name: string;
   time: string;
+  /** The time it had. */
   was?: string;
   /** Moved by Forge to make room, not asked for. */
   madeRoom?: boolean;
@@ -44,30 +45,20 @@ export type Placed = {
   left: DayChange[];
 };
 
-const PARTS: Record<DayPart, [number, number]> = { morning: [4 * 60, 12 * 60], afternoon: [12 * 60, 17 * 60], evening: [17 * 60, 23 * 60] };
+export const PARTS: Record<DayPart, [number, number]> = { morning: [4 * 60, 12 * 60], afternoon: [12 * 60, 17 * 60], evening: [17 * 60, 23 * 60] };
 /** Forge itself never places anything past this. */
 const LATEST = 23 * 60;
 const DAY_START = 4 * 60;
+/** When a day planned the night before begins, unless they said otherwise. */
+const USUAL_WAKE = 8 * 60;
 const DAY_END = 28 * 60;
 const MIN_MINUTES = 5;
 /** "now" said a moment ago is still now. */
 const JUST_NOW = 5;
-/** Tied to other people or places. Cancelling one isn't a broken promise. */
-const EVENT = /^(?:college|school|class(?:es)?|lectures?|labs?|tutorial|office|work|shift|meetings?|appointment|dentist|doctor|exams?|test|interview|party|wedding|flight|train|breakfast|lunch|dinner)$/i;
-/** "train legs", "prepare for interview": something they do themselves. */
-const OWN_DOING = /^(?:work (?:on|out)|(?:prep|prepare|study|review|revise|practi[cs]e|finish|write|cook|make|buy|train) )/i;
-/** "dinner with priya" is a dinner, "exam prep" is prep. */
-function isEvent(title: string): boolean {
-  if (OWN_DOING.test(title)) return false;
-  const head = title.replace(/\s*\(.*\)$/, "").split(/\s+(?:with|at|for|to|from|about|on|in)\s+/i)[0].trim().split(/\s+/).pop() ?? "";
-  return EVENT.test(head);
-}
-
 type Near = { part?: DayPart; after?: string; before?: string };
 type Slot = { c: Commitment; start: number; end: number };
 
 const slug = (title: string) => title.trim().toLowerCase().replace(/\s+/g, "-");
-const nameOf = (c: Commitment) => displayTitle(c).toLowerCase();
 const clock = (minutes: number) => formatTime(minutes / 60);
 /** "2 pm", "2:30 pm" */
 export const spoken = (minutes: number) => clock(minutes).toLowerCase().replace(":00", "");
@@ -79,16 +70,7 @@ const slotOf = (c: Commitment): Slot => {
 };
 
 function usualLength(title: string, start?: number): number {
-  return usualMinutes(extractEntities(title)[0]?.normalized ?? null, title, start === undefined ? undefined : start / 60);
-}
-
-export function isOnCalendar(c: Commitment, plan: TodayPlan): boolean {
-  return c.id.startsWith("cal-") || !!plan.calendarEvents?.some((e) => e.title.toLowerCase() === c.title.toLowerCase());
-}
-
-/** Whether letting it go is breaking a promise, rather than an event being off. */
-export function isPromise(c: Commitment, plan: TodayPlan): boolean {
-  return !isOnCalendar(c, plan) && !(c.locked && isEvent(c.title));
+  return usualMinutes(activityIn(title)?.entity ?? null, title, start === undefined ? undefined : start / 60);
 }
 
 type Add = Extract<DayChange, { type: "add" }>;
@@ -172,7 +154,7 @@ type Attempt = { slots: Slot[]; removed: Set<string>; letGo: Set<string>; asked:
 
 function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: string): Attempt {
   // The next day opened in the night starts when they wake.
-  const from = now < DAY_START ? DEFAULT_WAKE_MINUTES : Math.ceil(now / 5) * 5;
+  const from = now < DAY_START ? USUAL_WAKE : Math.ceil(now / 5) * 5;
   const checkStart = (change: DayChange, start: number) => {
     if (start < now - JUST_NOW) throw new CannotPlace(change, `${spoken(start)} has gone. when instead?`);
     if (start < DAY_START) throw new CannotPlace(change, "that's before you wake up. when instead?");
@@ -185,6 +167,10 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
   const pinned = new Map<string, number>();
   const out: Attempt = { slots: [], removed: new Set(), letGo: new Set(), asked: new Set(), displacedBy: new Map(), tomorrow: [] };
   const meals = plan.timeline.filter((t) => t.kind === "meal").map((t) => ({ start: parseTimeToMinutes(t.startTime), end: parseTimeToMinutes(t.endTime) }));
+  /** Meals and bedtime: things can go next to them, though they aren't promises. */
+  const fixtures = plan.timeline
+    .filter((t) => t.kind === "meal" || t.kind === "anchor")
+    .map((t) => ({ id: t.id, name: t.title.toLowerCase(), start: parseTimeToMinutes(t.startTime), end: parseTimeToMinutes(t.endTime) }));
   const exact: (Slot & { change: DayChange })[] = [];
   let loose: (Near & { change: DayChange; c: Commitment; minutes: number })[] = [];
 
@@ -193,14 +179,14 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     if (done) {
       if (isKept(done.c)) throw new CannotPlace(change, `${nameOf(done.c)} is already done for today.`);
       if (change.type === "drop") return null;
-      if (isOnCalendar(done.c, plan)) throw new CannotPlace(change, `${nameOf(done.c)} is on your calendar, so i can't change it here.`);
+      if (isOnCalendar(done.c)) throw new CannotPlace(change, `${nameOf(done.c)} is on your calendar, so i can't change it here.`);
       // Let go earlier, and picked up again.
       const { outcome, missReason, ...c } = done.c;
       return { ...done, c: { ...c, completed: false } };
     }
     const slot = plan.commitments.find((c) => c.id === change.id);
     if (!slot) return null;
-    if (isOnCalendar(slot, plan)) throw new CannotPlace(change, `${nameOf(slot)} is on your calendar, so i can't change it here.`);
+    if (isOnCalendar(slot)) throw new CannotPlace(change, `${nameOf(slot)} is on your calendar, so i can't change it here.`);
     if (slot.id === activeId) throw new CannotPlace(change, `you're in the middle of ${nameOf(slot)}. finish it, or ask for more time there.`);
     return slotOf(slot);
   };
@@ -211,7 +197,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     const slot = target(change);
     if (!slot) continue;
     live = live.filter((s) => s.c.id !== slot.c.id);
-    if (change.mistake || (!change.tomorrow && !isPromise(slot.c, plan))) {
+    if (change.mistake || (!change.tomorrow && !isPromise(slot.c))) {
       out.removed.add(slot.c.id);
       gone.push(slot);
       continue;
@@ -222,7 +208,7 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
       ...slot.c,
       completed: true,
       outcome: change.tomorrow ? "notCompleted" : "skipped",
-      // Fixed ones never carry over, and this one was asked to.
+      // Events never carry over, and this one was asked to.
       ...(change.tomorrow ? { locked: false } : {}),
       ...(change.reason ? { missReason: change.reason } : {}),
     };
@@ -260,10 +246,15 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
       if (change.start !== undefined || change.shift) {
         start = change.start ?? slot.start + (change.shift ?? 0);
         timed = true;
+        near = undefined;
         checkStart(change, start);
       } else if (change.part || change.after || change.before) near = { part: change.part, after: change.after, before: change.before };
       else throw new CannotPlace(change, `when do you want ${nameOf(slot.c)}?`);
-    } else if (!near) timed = true;
+    } else if (!timed && !near) {
+      // Its time has gone, so the new length is for the next free space.
+      if (slot.end <= now) near = {};
+      else timed = true;
+    }
     named.set(change.id, { slot: { ...slot, start, end: start + length }, change, timed, near });
   }
   for (const { slot, change, timed, near } of named.values()) {
@@ -309,14 +300,14 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     }
     const stays = live.find((s) => (pinned.get(s.c.id) ?? -1) > changes.indexOf(change) && overlaps(s, slot));
     if (stays) throw new CannotPlace(change, `${nameOf(stays.c)} stays at ${spoken(stays.start)}, so ${name} can't be at ${spoken(slot.start)}. when instead for ${name}?`);
-    const firm = live.find((s) => (s.c.locked || s.c.id === activeId || isOnCalendar(s.c, plan)) && overlaps(s, slot));
+    const firm = live.find((s) => (s.c.locked || s.c.id === activeId || isOnCalendar(s.c)) && overlaps(s, slot));
     if (firm) {
       const what = nameOf(firm.c);
       throw new CannotPlace(
         change,
         firm.c.id === activeId
           ? `you're in the middle of ${what} until ${spoken(firm.end)}. when instead for ${name}?`
-          : isPromise(firm.c, plan)
+          : isPromise(firm.c)
             ? `${what} is at ${spoken(firm.start)} and you set that time. which one gives?`
             : `${what} is until ${spoken(firm.end)}. when instead for ${name}?`
       );
@@ -375,14 +366,17 @@ function attempt(plan: TodayPlan, changes: DayChange[], now: number, activeId?: 
     }
     const { change, c, minutes, part, after, before } = next;
     loose = loose.filter((l) => l.c.id !== c.id);
-    const placed = (id?: string) => (id ? [...live, ...down, ...finished, ...gone].find((s) => s.c.id === id) : undefined);
+    const placed = (id?: string) => {
+      const slot = [...live, ...down, ...finished, ...gone].find((s) => s.c.id === id);
+      return slot ? { start: slot.start, end: slot.end, name: nameOf(slot.c) } : fixtures.find((f) => f.id === id);
+    };
     const [behind, ahead] = [placed(after), placed(before)];
     if ((after && !behind) || (before && !ahead)) throw new CannotPlace(change, `when do you want ${nameOf(c)}?`);
     const [low, high] = part ? PARTS[part] : [behind?.end ?? 0, ahead?.start ?? LATEST];
     const first = Math.max(from, low);
     const start = free(minutes, first, Math.max(first, high), ahead ? high - minutes : first);
     if (start === null) {
-      const where = part ? `in the ${part}` : ahead ? `before ${nameOf(ahead.c)}` : behind ? `after ${nameOf(behind.c)}` : "today";
+      const where = part ? `in the ${part}` : ahead ? `before ${ahead.name}` : behind ? `after ${behind.name}` : "today";
       const question = `there's no room for ${nameOf(c)} ${where}. what gives, or how long do you really need?`;
       throw new CannotPlace(change, question, [
         { change, question },
@@ -419,7 +413,7 @@ function rebuildTimeline(plan: TodayPlan, commitments: Commitment[]): TimelineIt
     return [{ ...t, startTime: clock(start), endTime: clock(end) }];
   });
   const items = commitments.map((c): TimelineItem => ({
-    ...(old.get(c.id) ?? { id: c.id, kind: "commitment" as const, title: c.title, label: c.label, priority: c.priority }),
+    ...(old.get(c.id) ?? { id: c.id, kind: "commitment" as const, title: c.title, label: c.label }),
     startTime: c.startTime, endTime: c.endTime, locked: c.locked, completed: c.completed,
   }));
   return [...rest, ...items].sort((a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime));
@@ -473,7 +467,7 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
     else if (result.letGo.has(c.id)) rows.push({ kind: "let_go", ...row });
     else if (!was || (was.completed && !c.completed)) rows.push({ kind: "added", ...row });
     else if (span(was) !== span(c)) {
-      rows.push({ kind: "changed", ...row, was: was.startTime === c.startTime ? `until ${was.endTime}` : was.startTime, ...(result.asked.has(c.id) ? {} : { madeRoom: true }) });
+      rows.push({ kind: "changed", ...row, was: span(was), ...(result.asked.has(c.id) ? {} : { madeRoom: true }) });
     }
   }
   // At the same time, what goes comes before what takes its place.
@@ -495,7 +489,7 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
       ...plan,
       commitments,
       timeline: rebuildTimeline(plan, commitments),
-      unscheduled: plan.unscheduled.filter((u) => !added.includes(u.title.toLowerCase())),
+      unscheduled: plan.unscheduled.filter((u) => !added.some((name) => sameName(name, u.title))),
     },
     rows,
     because,
@@ -504,20 +498,22 @@ export function placeChanges(plan: TodayPlan, changes: DayChange[], now: number,
   };
 }
 
-const short = (time: string) => time.replace(/ [AP]M/g, "");
+/** What was different about it: when it began, how long it took, or both. */
+function asItWas(was: string, now: string): string {
+  const [start, long] = was.split(", ");
+  const [newStart, newLong] = now.split(", ");
+  return long === newLong ? start : start === newStart ? long : was;
+}
 
 /** The rows as the card shows them. */
 export function cardLines(placed: Placed): { mark: "+" | "~" | "–"; name: string; time: string; was?: string }[] {
-  return placed.rows.map((r) => {
-    switch (r.kind) {
-      case "added":
-        return { mark: "+", name: r.name, time: short(r.time) };
-      case "changed":
-        return { mark: "~", name: r.name, time: short(r.time), was: short(r.was ?? "") };
-      case "let_go":
-        return { mark: "–", name: r.name, time: "let go", was: short(r.time.split(" – ")[0]) };
-      case "removed":
-        return { mark: "–", name: r.name, time: "removed", was: short(r.time.split(" – ")[0]) };
-    }
+  const when = (time: string) => {
+    const [startTime, endTime] = time.split(" – ");
+    return whenItIs({ startTime, endTime });
+  };
+  return placed.rows.map(({ kind, name, time, was }) => {
+    if (kind === "added") return { mark: "+", name, time: when(time) };
+    if (kind === "changed") return { mark: "~", name, time: when(time), was: asItWas(when(was ?? time), when(time)) };
+    return { mark: "–", name, time: kind === "removed" ? "removed" : "let go", was: when(time).split(", ")[0] };
   });
 }

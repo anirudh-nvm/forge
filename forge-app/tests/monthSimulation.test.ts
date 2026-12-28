@@ -7,15 +7,12 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { generatePlan } from "../src/brain/Brain";
 import { StorageEngine } from "../src/storage/StorageEngine";
-import { archiveYesterday, checkLifecycleState, startNewDay } from "../src/engine/LifecycleEngine";
+import { dayIsOver, endDay } from "../src/engine/LifecycleEngine";
 import { unkeptPromises, carryOverText, carryOverQuestion, stillCarried } from "../src/day/CarryOver";
-import { letterDue, writeWeeklyLetter } from "../src/experience/WeeklyLetter";
-import * as ExperimentEngine from "../src/memory/ExperimentEngine";
 import { loadLearningPrompt, acceptProposal, resolveExperiment, loadPreferredWindows } from "../src/learning/LearningFlow";
 import { chooseObservation, remember } from "../src/observation/Noticing";
 import { reflectionReady } from "../src/day/DayEnd";
-import { getCurrentDayState } from "../src/day/DayStateEngine";
-import { protectedNames } from "../src/day/Protecting";
+import { onNow } from "../src/day/LiveBrief";
 import { displayTitle, type Commitment } from "../src/types/commitment";
 import type { TodayPlan } from "../src/types/todayPlan";
 import { parseTimeToMinutes } from "../src/utils/timeUtils";
@@ -98,63 +95,40 @@ beforeAll(async () => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"] });
-  let yesterday: { plan: TodayPlan; date: string } | null = null;
+  let yesterday: TodayPlan | null = null;
   let observationAnswers = 0;
 
   for (let day = 0; day < DAYS; day++) {
     const lateNight = LATE_NIGHTS.includes(day);
     let letter: string | null = null;
 
-    // Up late the night before ("I'm still going"): still yesterday's day.
+    // Up late the night before ("i'm still going"): still yesterday's day.
     if (STILL_GOING.includes(day)) {
       vi.setSystemTime(dateOf(day, 1, 15));
-      stillYesterday.push((await checkLifecycleState(new Date())).isSameDay);
+      stillYesterday.push(!(await dayIsOver()));
     }
 
-    let lifecycle;
     if (lateNight) {
       // 2:30 AM, "planning for after you sleep?": yes. Still yesterday by the
       // clock, so the next day is started early (ForgeContext.startNextDayEarly).
       vi.setSystemTime(dateOf(day, 2, 30));
-      lifecycle = await checkLifecycleState(new Date());
-      stillYesterday.push(lifecycle.isSameDay);
+      stillYesterday.push(!(await dayIsOver()));
       setStartedEarly(addDays(forgeDate(), 1));
     } else {
       vi.setSystemTime(dateOf(day, 6));
-      lifecycle = await checkLifecycleState(new Date());
     }
     const today = forgeDate();
-    const startedNewDay = lateNight || !lifecycle.isSameDay;
 
-    // New day: the same steps as ForgeContext.rollOverDay.
-    if (yesterday && startedNewDay) {
-      await archiveYesterday(yesterday.plan, [], 50);
-      const owed = unkeptPromises(yesterday.plan, lifecycle.lastActiveDate ?? yesterday.date);
-      if (owed.length > 0) await StorageEngine.saveCarryOver(owed);
-      await startNewDay();
-      const letters = await StorageEngine.loadWeeklyLetters();
-      if (letterDue(letters[letters.length - 1]?.weekEnding ?? null, today)) {
-        await ExperimentEngine.loadExperiments();
-        const archives = await StorageEngine.loadDayArchives();
-        const written = writeWeeklyLetter({
-          days: archives.map((a) => ({ date: a.date, plan: a.plan })),
-          experiments: ExperimentEngine.getAll(),
-          today,
-          userName: "Anirudh",
-          direction: DIRECTION,
-          priorities: PRIORITIES,
-        });
-        if (written) {
-          await StorageEngine.saveWeeklyLetter(written);
-          letter = written.text;
-        }
-      }
+    if (yesterday && (await dayIsOver())) {
+      const written = (await StorageEngine.loadWeeklyLetters()).length;
+      await endDay({ userName: "Anirudh", priorities: PRIORITIES, lifeDirection: DIRECTION, trustScore: { current: 50, history: [] }, todayPlan: yesterday }, today);
+      letter = (await StorageEngine.loadWeeklyLetters())[written]?.text ?? null;
     }
 
     // Morning conversation: carry-over first (always accepted), then one learning prompt.
     const owed = await StorageEngine.loadCarryOver();
     await StorageEngine.clearCarryOver();
-    const carryOver = owed.length > 0 ? carryOverQuestion(owed) : null;
+    const carryOver = owed.length > 0 ? carryOverQuestion(owed, today) : null;
     // As ConversationScreen does: anything mentioned again today isn't added twice.
     const stillOwed = stillCarried(owed, conversationFor(day));
     const carryText = stillOwed.length > 0 ? carryOverText(stillOwed) : "";
@@ -163,7 +137,7 @@ beforeAll(async () => {
     if (prompt?.kind === "proposal") acceptProposal(prompt.insight);
     if (prompt?.kind === "result") resolveExperiment(prompt.experiment, prompt.result, prompt.result.outcome === "successful");
 
-    const out = await generatePlan({
+    const out = generatePlan({
       conversation: [carryText, conversationFor(day), LATE_PLAN.includes(day) ? "movie at 11:30pm for 90 minutes, sleep at 1am" : ""].filter(Boolean).join("\n"),
       priorities: PRIORITIES,
       // After sleep: plan from wake-up time, not from 2:30 AM.
@@ -180,7 +154,7 @@ beforeAll(async () => {
 
     // Reopened mid-day: still the same day, including after an early start.
     vi.setSystemTime(dateOf(day, 13));
-    sameDayAtNoon.push((await checkLifecycleState(new Date())).isSameDay);
+    sameDayAtNoon.push(!(await dayIsOver()));
 
     // Evening reflection.
     vi.setSystemTime(dateOf(day, 22));
@@ -200,18 +174,17 @@ beforeAll(async () => {
     if (LATE_PLAN.includes(day)) {
       // 12:30 AM that night: still this day, and the after-midnight block is on now.
       vi.setSystemTime(dateOf(day + 1, 0, 30));
-      const state = getCurrentDayState(plan, new Date());
       lateRuns.push({
         date: today,
         pastMidnight: plan.commitments.some((c) => parseTimeToMinutes(c.endTime) > 24 * 60),
-        sameDayAt1230: (await checkLifecycleState(new Date())).isSameDay,
-        activeAt1230: state.currentCommitment?.title ?? null,
+        sameDayAt1230: !(await dayIsOver()),
+        activeAt1230: onNow(out.todayPlan, new Date())?.title ?? null,
       });
     }
 
     log.push({ date: today, lateNight, carryOver, learning: prompt?.question ?? null, plan, noticed, letter });
     userFacing.push(...[carryOver, prompt?.question, noticed, letter].filter((x): x is string => !!x));
-    yesterday = { plan, date: today };
+    yesterday = plan;
   }
   vi.useRealTimers();
 }, 120_000);
@@ -221,7 +194,7 @@ afterAll(async () => {
   const out: string[] = [];
   for (const d of log) {
     const items = d.plan.commitments.map((c) => `${displayTitle(c)} ${c.startTime}-${c.endTime} ${c.outcome ?? "-"}`).join(" | ");
-    out.push(`\n${d.date}  protecting: ${protectedNames(d.plan.commitments).join(", ")}\n  ${items}` +
+    out.push(`\n${d.date}\n  ${items}` +
       (d.plan.unscheduled.length ? `\n  couldn't fit: ${d.plan.unscheduled.map((u) => `${u.title} (${u.reason})`).join("; ")}` : "") +
       (d.carryOver ? `\n  carry-over: ${d.carryOver}` : "") +
       (d.learning ? `\n  learning: ${d.learning}` : "") +

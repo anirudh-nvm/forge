@@ -40,5 +40,5 @@ export default function ChatThread({ messages, thinking, onAnswer, onOpenKnown }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 12, justifyContent: "center" },
+  content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 12 },
 });

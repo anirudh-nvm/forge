@@ -14,8 +14,7 @@ export function confirmChanges(
 ): { ok: true; plan: TodayPlan } | { ok: false; placed: Placed } {
   const placed = placeChanges(current, changes, now, activeId);
   if (placed.rows.length === 0 || JSON.stringify(placed.rows) !== JSON.stringify(shown.rows)) return { ok: false, placed };
-  const open = placed.plan.commitments.some((c) => !c.completed);
-  return { ok: true, plan: placed.plan.status === "completed" && open ? { ...placed.plan, status: "active" } : placed.plan };
+  return { ok: true, plan: placed.plan };
 }
 
 /** What they are in the middle of right now, which can't be moved from the chat. */

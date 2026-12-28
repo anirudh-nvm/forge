@@ -1,32 +1,30 @@
 {
   "expo": {
-    "name": "forge-app",
+    "name": "forge",
     "slug": "forge-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "forgeapp",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#121212",
     "ios": {
-      "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "Forge uses the camera when you want to show it something, like your timetable.",
         "NSMicrophoneUsageDescription": "Forge uses the microphone when you talk to it or record a video.",
-        "NSPhotoLibraryUsageDescription": "Forge opens the photos and videos you choose to show it.",
-        "NSCalendarsUsageDescription": "Forge reads your calendar to detect fixed events like college and meetings.",
-        "NSCalendarsFullAccessUsageDescription": "Forge reads your calendar to detect fixed events like college and meetings.",
-        "NSRemindersUsageDescription": "Forge uses reminders to keep your schedule on track."
+        "NSPhotoLibraryUsageDescription": "Forge opens the photos and videos you choose to show it."
       },
       "bundleIdentifier": "com.anonymous.forgeapp"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#121212",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
       "package": "com.anonymous.forgeapp"
     },
     "web": {
@@ -37,12 +35,22 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#121212",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 120
         }
       ],
       "expo-asset",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/InstrumentSans-Regular.ttf",
+            "./assets/fonts/InstrumentSans-Medium.ttf",
+            "./assets/fonts/InstrumentSans-SemiBold.ttf"
+          ]
+        }
+      ],
       [
         "expo-build-properties",
         {
@@ -51,14 +59,20 @@
           }
         }
       ],
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": false
+        }
+      ],
       [
         "expo-calendar",
         {
-          "calendarPermission": "Forge reads your calendar to detect fixed events like college and meetings.",
-          "remindersPermission": "Forge uses reminders to keep your schedule on track."
+          "calendarPermission": "Forge plans around what's on your calendar and never changes it. Event names and times are shared with its AI when you talk about your day.",
+          "remindersPermission": "Forge doesn't use your reminders."
         }
       ],
+      "./plugins/withoutPush",
       [
         "expo-notifications",
         {
@@ -67,16 +81,7 @@
           "defaultChannel": "forge-reminders"
         }
       ],
-      [
-        "apple-health",
-        {
-          "healthSharePermission": "Forge reads your health data to understand your energy levels and activity patterns.",
-          "healthUpdatePermission": "Forge writes workout data to keep your activity log complete."
-        }
-      ],
-      "expo-image",
-      "expo-status-bar",
-      "expo-web-browser"
+      "expo-status-bar"
     ],
     "experiments": {
       "reactCompiler": true

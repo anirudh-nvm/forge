@@ -1,17 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { scheduleDay } from "../src/brain/Scheduler";
 import { generatePlan } from "../src/brain/Brain";
-import { extractConstraints } from "../src/brain/pipeline/ConstraintExtractor";
+import { readPlace } from "../src/brain/pipeline/Place";
 import { extractEntities, resolveEntity } from "../src/brain/pipeline/EntityExtractor";
-import { preprocessConversation } from "../src/brain/Preprocessor";
 import type { FixedEvent, FlexibleTask } from "../src/brain/types";
 
-function makeFixed(overrides: Partial<FixedEvent>): FixedEvent {
-  return { title: "Event", confidence: 0.9, ...overrides };
+const EARLY = new Date(2026, 11, 28, 6);
+
+function makeFixed(event: FixedEvent): FixedEvent {
+  return event;
 }
 
 function makeTask(overrides: Partial<FlexibleTask>): FlexibleTask {
-  return { title: "Task", constraints: [], confidence: 0.8, ...overrides };
+  return { title: "Task", constraints: [], ...overrides };
 }
 
 function hour(time: string): number {
@@ -36,18 +37,15 @@ describe("Sprint C2 Stress Suite", () => {
     ];
 
     it.each(anchorCases)("uses %s %s", (_type, _desc, expected, _locked) => {
-      const { plan } = scheduleDay([], [], [], []);
+      const plan = scheduleDay([], [], { now: EARLY });
       const anchor = plan.timeline.find(t => t.kind === "anchor" && t.startTime === expected);
       expect(anchor).toBeDefined();
     });
 
     it("respects an explicit dinner at 7 PM instead of the default", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [makeFixed({ title: "Dinner", startTime: "7:00 PM", endTime: "8:00 PM" })],
-        [],
-        [],
-        []
-      );
+        [], { now: EARLY });
       const dinnerAnchor = plan.timeline.find(t => t.kind === "anchor" && t.anchorType === "dinner");
       expect(hour(dinnerAnchor!.startTime)).toBe(19);
       // The explicit Dinner commitment itself protects 7-8 PM
@@ -72,41 +70,31 @@ describe("Sprint C2 Stress Suite", () => {
     ];
 
     it.each(constraintCases)("extracts '%s' as %s %s", (text, type, target, _tight) => {
-      const constraints = extractConstraints(text);
+      const constraints = readPlace(text).where;
       const match = constraints.find(c => c.type === type);
       expect(match).toBeDefined();
       if (target) expect(match!.target).toBe(target);
     });
 
     it("detects tomorrow and defers it", () => {
-      const { output } = preprocessConversation({
-        conversation: "gym tomorrow afternoon",
-        priorities: [],
-        currentTime: new Date("2026-08-11T09:00:00"),
-      });
-      expect(output.deferredItems.some(i => i.name === "Gym")).toBe(true);
-      expect(output.extractedItems).toHaveLength(0);
+      const { todayPlan } = generatePlan({ conversation: "gym tomorrow afternoon", priorities: [], currentTime: new Date("2026-08-11T09:00:00") });
+      expect(todayPlan.commitments).toEqual([]);
+      expect(todayPlan.unscheduled).toEqual([{ title: "Gym", reason: "you said tomorrow" }]);
     });
   });
 
   describe("recovery after long commitments", () => {
     it("adds recovery after a 6-hour fixed event", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [makeFixed({ title: "College", startTime: "9:00 AM", endTime: "3:00 PM" })],
-        [],
-        [],
-        []
-      );
-      expect(plan.timeline.some(t => t.kind === "recovery" && t.recoveryReason === "after_long_fixed")).toBe(true);
+        [], { now: EARLY });
+      expect(plan.timeline.some(t => t.kind === "recovery" && t.startTime === "3:00 PM")).toBe(true);
     });
 
     it("places tasks after the recovery, not immediately after college", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [makeFixed({ title: "College", startTime: "9:00 AM", endTime: "2:00 PM" })],
-        [makeTask({ title: "DSA Practice", estimatedMinutes: 60 })],
-        [],
-        []
-      );
+        [makeTask({ title: "DSA Practice", estimatedMinutes: 60 })], { now: EARLY });
       const recovery = plan.timeline.find(t => t.kind === "recovery");
       const dsa = plan.commitments.find(c => c.title === "DSA Practice");
       expect(recovery).toBeDefined();
@@ -116,12 +104,9 @@ describe("Sprint C2 Stress Suite", () => {
 
   describe("meal protection", () => {
     it("never schedules across the dinner meal block", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [makeFixed({ title: "College", startTime: "9:00 AM", endTime: "5:00 PM" })],
-        [makeTask({ title: "CAT", constraints: [{ type: "before", target: "bedtime" }] })],
-        [],
-        []
-      );
+        [makeTask({ title: "CAT", constraints: [{ type: "before", target: "bedtime" }] })], { now: EARLY });
       const dinner = plan.timeline.find(t => t.kind === "meal" && t.title === "Dinner");
       const cat = plan.commitments.find(c => c.title === "CAT");
       const overlaps = hour(cat!.startTime) < hour(dinner!.endTime) && hour(cat!.endTime) > hour(dinner!.startTime);
@@ -129,12 +114,9 @@ describe("Sprint C2 Stress Suite", () => {
     });
 
     it("orders dinner before a before-bedtime task", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [],
-        [makeTask({ title: "CAT", constraints: [{ type: "before", target: "bedtime" }] })],
-        [],
-        []
-      );
+        [makeTask({ title: "CAT", constraints: [{ type: "before", target: "bedtime" }] })], { now: EARLY });
       const dinner = plan.timeline.find(t => t.kind === "meal" && t.title === "Dinner");
       const cat = plan.commitments.find(c => c.title === "CAT");
       expect(hour(dinner!.startTime)).toBeLessThan(hour(cat!.startTime));
@@ -143,23 +125,17 @@ describe("Sprint C2 Stress Suite", () => {
 
   describe("rich constraints", () => {
     it("keeps before-lunch tasks out of the afternoon", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [],
-        [makeTask({ title: "Errands", constraints: [{ type: "before", target: "lunch" }], estimatedMinutes: 30 })],
-        [],
-        []
-      );
+        [makeTask({ title: "Errands", constraints: [{ type: "before", target: "lunch" }], estimatedMinutes: 30 })], { now: EARLY });
       const errands = plan.commitments.find(c => c.title === "Errands");
       expect(hour(errands!.endTime)).toBeLessThanOrEqual(13);
     });
 
     it("keeps after-work tasks after work", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [makeFixed({ title: "Office", startTime: "9:00 AM", endTime: "5:00 PM" })],
-        [makeTask({ title: "Gym", constraints: [{ type: "after", target: "work" }] })],
-        [],
-        []
-      );
+        [makeTask({ title: "Gym", constraints: [{ type: "after", target: "work" }] })], { now: EARLY });
       const gym = plan.commitments.find(c => c.title === "Gym");
       expect(hour(gym!.startTime)).toBeGreaterThanOrEqual(17);
     });
@@ -213,23 +189,17 @@ describe("Sprint C2 Stress Suite", () => {
 
   describe("explainability", () => {
     it("explains after-recovery placement", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [makeFixed({ title: "College", startTime: "9:00 AM", endTime: "2:00 PM" })],
-        [makeTask({ title: "DSA Practice" })],
-        [],
-        []
-      );
+        [makeTask({ title: "DSA Practice" })], { now: EARLY });
       const dsa = plan.commitments.find(c => c.title === "DSA Practice");
       expect(dsa!.placementReasons).toContain("after_recovery");
     });
 
     it("explains before-bedtime placement", () => {
-      const { plan } = scheduleDay(
+      const plan = scheduleDay(
         [],
-        [makeTask({ title: "CAT", constraints: [{ type: "before", target: "bedtime" }] })],
-        [],
-        []
-      );
+        [makeTask({ title: "CAT", constraints: [{ type: "before", target: "bedtime" }] })], { now: EARLY });
       const cat = plan.commitments.find(c => c.title === "CAT");
       expect(cat!.placementReasons).toContain("before_bedtime");
     });

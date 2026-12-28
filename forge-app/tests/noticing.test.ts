@@ -38,7 +38,6 @@ describe("what Forge notices", () => {
     expect(gym.id).toBe("consistency:gym");
     expect(gym.text).toBe("gym was kept 11 of the last 12 times it was planned.");
     expect(gym.nextStep).toBe("that's what trusting yourself looks like.");
-    expect(gym.supportingEvents).toHaveLength(12);
   });
 
   it("names the reason given most often when a promise keeps slipping, and offers a next step", () => {
@@ -67,7 +66,7 @@ describe("what Forge notices", () => {
 
   it("notices promises kept toward who the user is becoming", () => {
     const found = noticeFrom(days(10, (i) => [c("DSA Practice", i !== 0), c("Mock Test", true)]), TODAY, "interview ready", ["studies"]);
-    expect(found.find((o) => o.category === "identity")?.text).toBe(
+    expect(found.find((o) => o.id === "identity:interview ready")?.text).toBe(
       "over the last four weeks you kept 19 of 20 promises toward becoming interview ready."
     );
   });

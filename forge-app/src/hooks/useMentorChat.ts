@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useConversation } from "../ai/ConversationProvider";
+import { forgeAI } from "../ai/services";
 import type { MentorTurnResult } from "../ai/services/MentorConversationService";
-import type { MediaPart } from "../ai/types/AIResponse";
 import type { ChatMessage } from "../components/conversation/MessageBubble";
 import { useForge } from "../context/ForgeContext";
 import { forgeDate } from "../day/ForgeDay";
@@ -31,6 +30,9 @@ type SendContext = {
   planned?: PlannedDay;
 };
 
+/** "unavailable" when only words were sent and the mentor can't answer: the caller can still use them. */
+type Outcome = "answered" | "given back" | "unavailable";
+
 /** What they have said themselves, typed or out loud. */
 export const said = (messages: ChatMessage[]) => messages.filter((m) => m.role === "user").map((m) => m.text);
 
@@ -40,7 +42,6 @@ export const said = (messages: ChatMessage[]) => messages.filter((m) => m.role =
  */
 export function useMentorChat(opening?: string) {
   const { userName, lifeDirection, priorities } = useForge();
-  const { converse } = useConversation();
   const [messages, setMessages] = useState<ChatMessage[]>(() => (opening ? [{ id: "opening", role: "forge", text: opening }] : []));
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
@@ -83,8 +84,7 @@ export function useMentorChat(opening?: string) {
     if (notice.state === "declined" || notice.state === "undone") decline(notice.offer.memory);
   };
 
-  /** Returns "unavailable" when only words were sent and the mentor can't answer: the caller can still use them. */
-  const send = async (attachments: Attachment[], context: SendContext): Promise<"answered" | "given back" | "unavailable"> => {
+  const exchange = async (attachments: Attachment[], context: SendContext): Promise<Outcome> => {
     const typed = input.trim();
     const history = messages;
     const mine = withId({ role: "user", text: typed, attachments });
@@ -106,64 +106,64 @@ export function useMentorChat(opening?: string) {
       return "given back" as const;
     };
 
+    const ask = async (): Promise<MentorTurnResult> => {
+      const media = await readAttachments(attachments);
+      const today = forgeDate();
+      return forgeAI().conversation.respond({
+        text: typed,
+        media,
+        history,
+        daySoFar: context.daySoFar,
+        evidence: await loadMentorEvidence(lifeDirection, priorities).catch(() => []),
+        memories: await loadTold(today).catch(() => []),
+        direction: lifeDirection,
+        declined: declined.current,
+        today,
+        name: userName || undefined,
+        energy: context.energy,
+        personality: context.personality,
+        now: context.now,
+        planned: context.planned,
+      });
+    };
+
     const era = memoryEra();
-    setThinking(true);
-    try {
-      let result: MentorTurnResult;
-      try {
-        const media: MediaPart[] = await readAttachments(attachments);
-        const today = forgeDate();
-        result = await converse({
-          text: typed,
-          media,
-          history,
-          daySoFar: context.daySoFar,
-          evidence: await loadMentorEvidence(lifeDirection, priorities).catch(() => []),
-          memories: await loadTold(today).catch(() => []),
-          direction: lifeDirection,
-          declined: declined.current,
-          today,
-          name: userName || undefined,
-          energy: context.energy,
-          personality: context.personality,
-          now: context.now,
-          planned: context.planned,
-        });
-      } catch (e) {
-        return giveBack(
-          e instanceof AttachmentTooLargeError
-            ? `that's too big for me to take in. try something under ${MAX_VIDEO_SECONDS} seconds.`
-            : "i couldn't open that. try again?"
-        );
-      }
+    const result = await ask().catch((e: unknown) =>
+      e instanceof AttachmentTooLargeError
+        ? `that's too big for me to take in. try something under ${MAX_VIDEO_SECONDS} seconds.`
+        : "i couldn't open that. try again?"
+    );
+    if (typeof result === "string") return giveBack(result);
 
-      if (!result.ok) {
-        const { kind } = result.failure;
-        const next = afterNoAnswer(kind, { said: explained.current, typed, earlier: said(history), attached: attachments.length > 0 });
-        if (next.say && (kind === "code_off" || kind === "daily_limit")) explained.current = true;
-        if (next.giveBack) return giveBack(next.say ?? "");
-        if (next.say) say({ role: "forge", text: next.say });
-        return "unavailable";
-      }
-
-      const { heard, day: understood } = result.turn;
-      const agreed = context.planned && result.turn.changes.length > 0 ? agree(context.planned, result.turn.changes) : null;
-      const reply = withQuestion(result.turn.reply, agreed?.question ?? null);
-      attachments.forEach(discardVoiceNote);
-      // Nothing is remembered that they can't see being remembered.
-      const notice = here.current ? await noticeFor(result.turn, era) : undefined;
-      const answer = withId({ role: "forge", text: reply, notice });
-      setMessages((prev) => [
-        ...prev.map((m) => (m.id === mine.id ? { ...m, text: [typed, heard].filter(Boolean).join("\n") } : m)),
-        answer,
-      ]);
-      setDay(understood);
-      if (agreed) setChanges(agreed.changes);
-      setMentorHasSpoken(true);
-      return "answered";
-    } finally {
-      setThinking(false);
+    if (!result.ok) {
+      const kind = result.failure;
+      const next = afterNoAnswer(kind, { said: explained.current, typed, earlier: said(history), attached: attachments.length > 0 });
+      if (next.say && (kind === "code_off" || kind === "daily_limit")) explained.current = true;
+      if (next.giveBack) return giveBack(next.say ?? "");
+      if (next.say) say({ role: "forge", text: next.say });
+      return "unavailable";
     }
+
+    const { heard, day: understood } = result.turn;
+    const agreed = context.planned && result.turn.changes.length > 0 ? agree(context.planned, result.turn.changes) : null;
+    const reply = withQuestion(result.turn.reply, agreed?.question ?? null);
+    attachments.forEach(discardVoiceNote);
+    // Nothing is remembered that they can't see being remembered.
+    const notice = here.current ? await noticeFor(result.turn, era) : undefined;
+    const answer = withId({ role: "forge", text: reply, notice });
+    setMessages((prev) => [
+      ...prev.map((m) => (m.id === mine.id ? { ...m, text: [typed, heard].filter(Boolean).join("\n") } : m)),
+      answer,
+    ]);
+    setDay(understood);
+    if (agreed) setChanges(agreed.changes);
+    setMentorHasSpoken(true);
+    return "answered";
+  };
+
+  const send = (attachments: Attachment[], context: SendContext): Promise<Outcome> => {
+    setThinking(true);
+    return exchange(attachments, context).finally(() => setThinking(false));
   };
 
   /** A tap on the line under a reply. Each question takes one answer. */

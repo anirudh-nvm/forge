@@ -197,26 +197,6 @@ describe("ExperimentEngine", () => {
     });
   });
 
-  describe("addNote", () => {
-    it("adds a note to an experiment", () => {
-      const exp = ExperimentEngine.create({
-        title: "Test",
-        hypothesis: "Test",
-        commitmentTitle: "Gym",
-        durationDays: 7,
-        metrics: [],
-      });
-
-      const updated = ExperimentEngine.addNote(exp.id, "Felt great today");
-      expect(updated?.notes).toContain("Felt great today");
-    });
-
-    it("returns undefined for non-existent experiment", () => {
-      const result = ExperimentEngine.addNote("nonexistent", "note");
-      expect(result).toBeUndefined();
-    });
-  });
-
   describe("updateMetric", () => {
     it("updates metric actual value", () => {
       const exp = ExperimentEngine.create({
@@ -242,65 +222,6 @@ describe("ExperimentEngine", () => {
 
       const result = ExperimentEngine.updateMetric(exp.id, "nonexistent", 0.5);
       expect(result).toBeUndefined();
-    });
-  });
-
-  describe("getSummary", () => {
-    it("returns correct summary counts", () => {
-      const exp1 = ExperimentEngine.create({
-        title: "Active",
-        hypothesis: "Test",
-        commitmentTitle: "Gym",
-        durationDays: 7,
-        metrics: [],
-      });
-      const exp2 = ExperimentEngine.create({
-        title: "Done",
-        hypothesis: "Test",
-        commitmentTitle: "Gym",
-        durationDays: 7,
-        metrics: [],
-      });
-
-      ExperimentEngine.activate(exp1.id);
-      ExperimentEngine.activate(exp2.id);
-      ExperimentEngine.close(exp2.id, "successful");
-
-      const summary = ExperimentEngine.getSummary();
-      expect(summary.total).toBe(2);
-      expect(summary.active).toBe(1);
-      expect(summary.completed).toBe(1);
-      expect(summary.successful).toBe(1);
-    });
-  });
-
-  describe("getLearningReport", () => {
-    it("generates learning report with patterns", () => {
-      const exp1 = ExperimentEngine.create({
-        title: "Morning Gym",
-        hypothesis: "Morning exercise works",
-        commitmentTitle: "Gym",
-        durationDays: 7,
-        metrics: [],
-      });
-      const exp2 = ExperimentEngine.create({
-        title: "Late Night Study",
-        hypothesis: "Late study fails",
-        commitmentTitle: "DSA",
-        durationDays: 7,
-        metrics: [],
-      });
-
-      ExperimentEngine.activate(exp1.id);
-      ExperimentEngine.activate(exp2.id);
-      ExperimentEngine.close(exp1.id, "successful");
-      ExperimentEngine.close(exp2.id, "failed");
-
-      const report = ExperimentEngine.getLearningReport();
-      expect(report.successfulPatterns).toHaveLength(1);
-      expect(report.failedPatterns).toHaveLength(1);
-      expect(report.summary.successful).toBe(1);
-      expect(report.summary.failed).toBe(1);
     });
   });
 
@@ -330,34 +251,5 @@ describe("ExperimentEngine", () => {
       expect(active[0].title).toBe("Active");
     });
 
-    it("getCompleted returns only completed experiments", () => {
-      const exp = ExperimentEngine.create({
-        title: "Done",
-        hypothesis: "Test",
-        commitmentTitle: "Gym",
-        durationDays: 7,
-        metrics: [],
-      });
-
-      ExperimentEngine.activate(exp.id);
-      ExperimentEngine.close(exp.id, "successful");
-
-      const completed = ExperimentEngine.getCompleted();
-      expect(completed).toHaveLength(1);
-      expect(completed[0].outcome).toBe("successful");
-    });
-
-    it("getById returns correct experiment", () => {
-      const exp = ExperimentEngine.create({
-        title: "Find Me",
-        hypothesis: "Test",
-        commitmentTitle: "Gym",
-        durationDays: 7,
-        metrics: [],
-      });
-
-      const found = ExperimentEngine.getById(exp.id);
-      expect(found?.title).toBe("Find Me");
-    });
   });
 });

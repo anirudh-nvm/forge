@@ -1,413 +1,97 @@
-import { useState, useEffect, useRef } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  KeyboardAvoidingView,
-  Platform,
-  Alert,
-} from "react-native";
+import { useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/types/navigation";
-import { Colors } from "../constants/colors";
-import { FontFamily, Typography } from "../constants/typography";
-import FadeInView from "../components/ui/FadeInView";
-import Composer from "../components/conversation/Composer";
+import ChatCard from "../components/conversation/ChatCard";
 import ChatThread from "../components/conversation/ChatThread";
-import { useConversation } from "../ai/ConversationProvider";
+import Choices from "../components/conversation/Choices";
+import Composer from "../components/conversation/Composer";
+import Button from "../components/ui/Button";
+import Heading from "../components/ui/Heading";
+import Hello from "../components/ui/Hello";
+import { Colors } from "../constants/colors";
+import { LARGEST, Type } from "../constants/typography";
+import { useForge } from "../context/ForgeContext";
+import { carryOverText, stillCarried } from "../day/CarryOver";
+import { whyNothing } from "../day/NothingPlanned";
+import { useArrival } from "../hooks/useArrival";
+import { useCalendarOffer } from "../hooks/useCalendarOffer";
+import { useCanAttach } from "../hooks/useCanAttach";
 import { said, useMentorChat } from "../hooks/useMentorChat";
-import type { MentorPersonality } from "../onboarding/OnboardingTypes";
 import type { Attachment } from "../media/Attachments";
-import ChatMemorySurface, { type MemoryInsight } from "../components/intelligence/ChatMemorySurface";
-import ChatPredictionSurface from "../components/intelligence/ChatPredictionSurface";
-import HigherSelfSurface from "../components/intelligence/HigherSelfSurface";
 import { careFirst } from "../mentor/NoAnswer";
 import { soundsLikeDanger } from "../mentor/ToldMemory";
-import { useForge } from "../context/ForgeContext";
-import { getPersonalizedGreeting } from "../utils/greeting";
-import { resetForge } from "../engine/ResetEngine";
-import type { EnergyLevel, ReferenceContext } from "../types/companion";
-import {
-  createThread,
-  saveThread,
-  updateThreadEnergy,
-  updateThreadStatus,
-  getYesterdayThread,
-  getReferenceContext,
-  getEnergyResponse,
-} from "../ai/ConversationThreadEngine";
-import { buildChatMemoryContext } from "../ai/ChatMemoryContext";
-import { buildPredictionContext } from "../ai/PredictionContext";
-import { buildHigherSelfChatContext } from "../ai/HigherSelfContext";
-import type { Prediction } from "../memory/PredictionEngine";
-import type { HigherSelfMessage } from "../memory/HigherSelf";
-import { carryOverQuestion, carryOverText, stillCarried, type CarriedPromise } from "../day/CarryOver";
 import { StorageEngine } from "../storage/StorageEngine";
-import { DIRECTION_SUGGESTIONS, normalizeDirection } from "../identity/IdentityLink";
-import {
-  acceptProposal,
-  declineProposal,
-  loadLearningPrompt,
-  resolveExperiment,
-  type LearningPrompt,
-} from "../learning/LearningFlow";
-import { DEFAULT_WAKE_MINUTES, forgeDate, formatWake, isBeforeWake, wakeTimeOn } from "../day/ForgeDay";
-
-// After "not now", don't ask who they're becoming again for a week.
-const DIRECTION_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
-
-function learningChoiceLabels(prompt: LearningPrompt): [string, string] {
-  return prompt.kind === "proposal" ? ["try it", "not now"] : ["keep it", "go back"];
-}
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Conversation">;
 
-type ArrivalPhase =
-  | "greeting"
-  | "energy_ask"
-  | "energy_ack"
-  | "yesterday_ref"
-  | "late_ask"
-  | "wake_ask"
-  | "direction_ask"
-  | "carry_ask"
-  | "learn_ask"
-  | "planning_ask"
-  | "planning_complete";
+/** Long enough to read "here's how it fits" before the day opens. */
+const BEFORE_TODAY_MS = 900;
 
-const WAKE_OPTIONS = [6 * 60, 7 * 60, 8 * 60, 9 * 60, 10 * 60];
-
-const ENERGY_OPTIONS: { label: string; level: EnergyLevel }[] = [
-  { label: "tired", level: "tired" },
-  { label: "okay", level: "neutral" },
-  { label: "good", level: "good" },
-  { label: "energized", level: "energized" },
-];
-
+/** The conversation that opens a day: a few questions, then their day in their own words. */
 export default function ConversationScreen() {
   const navigation = useNavigation<Nav>();
-  const { generateTodayPlan, startNextDayEarly, userName, lifeDirection, setLifeDirection } = useForge();
-  const { canAttach } = useConversation();
+  const { generateTodayPlan, personality } = useForge();
+  const canAttach = useCanAttach();
   const chat = useMentorChat();
-  const { messages, say, input, day, unheard } = chat;
-  const [phase, setPhase] = useState<ArrivalPhase>("greeting");
-  const [energy, setEnergy] = useState<EnergyLevel | undefined>(undefined);
-  const [personality, setPersonality] = useState<MentorPersonality>("mentor");
-  const [isClarifying, setIsClarifying] = useState(false);
-  const [pendingContext, setPendingContext] = useState("");
-  const [isPlanning, setIsPlanning] = useState(false);
-  const isUpdating = isPlanning || chat.thinking;
-  const [referenceContext, setReferenceContext] = useState<ReferenceContext | null>(null);
-  const [memoryInsights, setMemoryInsights] = useState<MemoryInsight[]>([]);
-  const [activePredictions, setActivePredictions] = useState<Prediction[]>([]);
-  const [higherSelfMessage, setHigherSelfMessage] = useState<HigherSelfMessage | null>(null);
-  // Yesterday's unkept promises, offered back once; only planned if the user says so.
-  const [carried, setCarried] = useState<CarriedPromise[]>([]);
-  // The carried promises the user said yes to; the text is built at send time.
-  const [carryAccepted, setCarryAccepted] = useState<CarriedPromise[]>([]);
-  const carryText = carryAccepted.length > 0 ? carryOverText(carryAccepted) : "";
-  const [directionSuggestions, setDirectionSuggestions] = useState<string[]>(DIRECTION_SUGGESTIONS.other);
-  const [directionSnoozed, setDirectionSnoozed] = useState(false);
-  // At most one thing Forge learned from past days, offered as a choice.
-  const [learning, setLearning] = useState<LearningPrompt | null>(null);
-  // Late at night: when the user usually wakes, and where planning starts if they plan for after sleep.
-  const [wakeMinutes, setWakeMinutes] = useState<number | null>(null);
-  const [startAt, setStartAt] = useState<Date | null>(null);
-  // Questions are asked in a chain within one handler; refs let a later
-  // question see what an earlier step just reloaded.
-  const carriedRef = useRef<CarriedPromise[]>([]);
-  const learningRef = useRef<LearningPrompt | null>(null);
-  const startAtRef = useRef<Date | null>(null);
+  const { messages, say, day, unheard } = chat;
+  const { asking, ready, stopAsking, energy, startAt, carried, noticed, olderSelf } = useArrival(say);
+  const useCalendar = useCalendarOffer(startAt, (text) => say({ role: "forge", text }));
+  const [planning, setPlanning] = useState(false);
+  const [planned, setPlanned] = useState(false);
+  /** What they've said when it held nothing to plan. The next thing they say is added to it. */
+  const [unplanned, setUnplanned] = useState<string | null>(null);
+  /** Once they're talking, the conversation gets the room. */
+  const [talking, setTalking] = useState(false);
+  const busy = planning || chat.thinking;
 
-  useEffect(() => {
-    (async () => {
-      const thread = createThread();
-      await saveThread(thread);
-
-      const owed = await StorageEngine.loadCarryOver().catch(() => [] as CarriedPromise[]);
-      setCarried(owed);
-      carriedRef.current = owed;
-      setWakeMinutes(await StorageEngine.loadWakeMinutes().catch(() => null));
-      const chosen = await StorageEngine.loadPersonality().catch(() => null);
-      if (chosen) setPersonality(chosen);
-      const profile = await StorageEngine.loadUserProfile().catch(() => null);
-      if (profile?.lifeSeason) setDirectionSuggestions(DIRECTION_SUGGESTIONS[profile.lifeSeason]);
-      const skippedAt = await StorageEngine.loadDirectionSkippedAt().catch(() => null);
-      setDirectionSnoozed(!!skippedAt && Date.now() - Date.parse(skippedAt) < DIRECTION_SNOOZE_MS);
-      const prompt = await loadLearningPrompt(forgeDate()).catch(() => null);
-      setLearning(prompt);
-      learningRef.current = prompt;
-
-      const yesterday = await getYesterdayThread();
-      const refContext = getReferenceContext(yesterday);
-      setReferenceContext(refContext);
-
-      // Load memory insights for chat surface
-      const chatMemory = await buildChatMemoryContext().catch(() => null);
-      if (chatMemory && chatMemory.insights.length > 0) {
-        setMemoryInsights(chatMemory.insights);
-      }
-
-      // Load predictions for chat surface
-      const predContext = await buildPredictionContext("").catch(() => null);
-      if (predContext && predContext.predictions.length > 0) {
-        setActivePredictions(predContext.predictions);
-      }
-
-      // Load Higher Self message
-      const hsContext = await buildHigherSelfChatContext().catch(() => null);
-      if (hsContext && hsContext.message) {
-        setHigherSelfMessage(hsContext.message);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (phase !== "greeting") return;
-
-    const timer = setTimeout(() => {
-      setPhase("energy_ask");
-      const question = referenceContext?.question ?? "how are you feeling today?";
-      say({ role: "forge", text: question });
-    }, 1200);
-
-    return () => clearTimeout(timer);
-  }, [phase, referenceContext, say]);
-
-  const handleEnergySelect = async (level: EnergyLevel, label: string) => {
-    setEnergy(level);
-    await updateThreadEnergy({
-      level,
-      source: "self_report",
-      confidence: 1.0,
-    });
-
-    say({ role: "user", text: label });
-
-    const response = getEnergyResponse(level);
-    setPhase("energy_ack");
-    say({ role: "forge", text: response });
-
-    setTimeout(() => {
-      if (referenceContext?.shouldReferenceYesterday && referenceContext.yesterdayMessage) {
-        setPhase("yesterday_ref");
-        say(
-          { role: "forge", text: referenceContext.yesterdayMessage! }
-        );
-
-        setTimeout(askAboutLateNight, 2000);
-      } else {
-        askAboutLateNight();
-      }
-    }, 1200);
-  };
-
-  const askPlanning = (text = startAtRef.current ? "walk me through the day, from when you wake up." : "walk me through today.") => {
-    setPhase("planning_ask");
-    say({ role: "forge", text });
-  };
-
-  // Asked once, for anyone who hasn't said who they're becoming (onboarding
-  // asks it now, but earlier users never answered it).
-  const askAboutDirection = () => {
-    if (lifeDirection || directionSnoozed) {
-      askAboutCarried();
-      return;
-    }
-    setPhase("direction_ask");
-    say(
-      { role: "forge", text: "one question before we plan: who are you trying to become right now? one line is enough." }
-    );
-  };
-
-  const handleDirection = async (text: string | null) => {
-    const direction = text ? normalizeDirection(text) : "";
-    chat.setInput("");
-    if (direction) {
-      await setLifeDirection(direction);
-      say(
-        { role: "user", text: direction },
-        { role: "forge", text: `got it. i'll connect your days to becoming ${direction}.` }
-      );
-    } else {
-      await StorageEngine.saveDirectionSkippedAt(new Date().toISOString()).catch(() => {});
-      say({ role: "user", text: "not now" });
-    }
-    askAboutCarried();
-  };
-
-  const askAboutCarried = () => {
-    const carried = carriedRef.current;
-    if (carried.length === 0) {
-      askAboutLearning();
-      return;
-    }
-    setPhase("carry_ask");
-    say({ role: "forge", text: carryOverQuestion(carried) });
-  };
-
-  const handleCarryChoice = async (carry: boolean) => {
-    await StorageEngine.clearCarryOver().catch(() => {});
-    if (carry) setCarryAccepted(carried);
-    say(
-      { role: "user", text: carry ? "carry it over" : "let it go" },
-      { role: "forge", text: carry ? "okay, it's on today's list." : "okay, letting it go." }
-    );
-    askAboutLearning(carry ? "walk me through the rest of today." : undefined);
-  };
-
-  const askAboutLearning = (planningText?: string) => {
-    const learning = learningRef.current;
-    if (!learning) {
-      askPlanning(planningText);
-      return;
-    }
-    setPhase("learn_ask");
-    say({ role: "forge", text: learning.question });
-  };
-
-  const handleLearningChoice = (yes: boolean) => {
-    if (!learning) return;
-    let reply: string;
-    if (learning.kind === "proposal") {
-      const name = learning.insight.title.toLowerCase();
-      if (yes) {
-        acceptProposal(learning.insight);
-        reply = `okay. for the next week i'll plan ${name} in the ${learning.insight.to} when i can.`;
-      } else {
-        declineProposal(learning.insight);
-        reply = "okay. i won't bring it up for a while.";
-      }
-    } else {
-      resolveExperiment(learning.experiment, learning.result, yes);
-      const name = learning.experiment.commitmentTitle.toLowerCase();
-      reply = yes
-        ? `done. ${name} stays in the ${learning.experiment.window ?? "same slot"}.`
-        : `okay. ${name} goes back to wherever it fits best.`;
-    }
-    setLearning(null);
-    learningRef.current = null;
-    say(
-      { role: "user", text: learningChoiceLabels(learning)[yes ? 0 : 1] },
-      { role: "forge", text: reply }
-    );
-    askPlanning(carryText ? "walk me through the rest of today." : undefined);
-  };
-
-  // After midnight and before the user usually wakes, planning is probably
-  // for after they sleep. Ask, rather than fill the hours they'll be asleep.
-  const askAboutLateNight = () => {
-    const now = new Date();
-    if (!isBeforeWake(now, wakeMinutes ?? DEFAULT_WAKE_MINUTES)) {
-      askAboutDirection();
-      return;
-    }
-    setPhase("late_ask");
-    say(
-      { role: "forge", text: `it's ${formatWake(now.getHours() * 60 + now.getMinutes())}. planning for after you sleep?` }
-    );
-  };
-
-  const handleLateChoice = (afterSleep: boolean) => {
-    say({ role: "user", text: afterSleep ? "after I sleep" : "I'm still going" });
-    if (!afterSleep) {
-      say({ role: "forge", text: "okay, the rest of tonight then." });
-      askAboutDirection();
-      return;
-    }
-    if (wakeMinutes === null) {
-      setPhase("wake_ask");
-      say({ role: "forge", text: "what time do you usually wake up?" });
-      return;
-    }
-    beginAfterSleep(wakeMinutes);
-  };
-
-  const handleWakeChoice = async (minutes: number) => {
-    say({ role: "user", text: formatWake(minutes) });
-    setWakeMinutes(minutes);
-    await StorageEngine.saveWakeMinutes(minutes).catch(() => {});
-    beginAfterSleep(minutes);
-  };
-
-  // Close the day that's ending (saved, unkept promises offered back), then
-  // plan the new one from wake-up time.
-  const beginAfterSleep = async (wake: number) => {
-    const now = new Date();
-    await startNextDayEarly();
-    const start = wakeTimeOn(now, wake);
-    setStartAt(start);
-    startAtRef.current = start;
-    const owed = await StorageEngine.loadCarryOver().catch(() => [] as CarriedPromise[]);
-    setCarried(owed);
-    carriedRef.current = owed;
-    const prompt = await loadLearningPrompt(forgeDate()).catch(() => null);
-    setLearning(prompt);
-    learningRef.current = prompt;
-    say({ role: "forge", text: `okay. we'll start at ${formatWake(wake)}.` });
-    askAboutDirection();
-  };
-
-  const planDay = async (text: string) => {
-    // Checked against everything said so far, so a follow-up message can't re-add it.
-    const stillOwed = stillCarried(carryAccepted, text);
-    const fullContext = [stillOwed.length > 0 ? carryOverText(stillOwed) : "", text].filter(Boolean).join("\n");
-
-    setIsPlanning(true);
-    try {
-      const result = await generateTodayPlan(fullContext, startAt ? { startAt } : undefined);
-      const hasCommitments = result.todayPlan.commitments.length > 0;
-
-      // Nothing to plan yet: ask, instead of opening an empty day.
-      if (!hasCommitments) {
-        say({ role: "forge", text: result.todayPlan.greeting });
-        setPendingContext(text);
-        setIsClarifying(true);
-        return;
-      }
-      await updateThreadStatus("planning");
-      setIsClarifying(false);
-      setPhase("planning_complete");
-      say({ role: "forge", text: "alright. here's how it fits." });
-      // Today opens on the draft, where nothing starts until they say it looks good.
-      setTimeout(() => navigation.navigate("Today"), 900);
-    } catch {
+  const planDay = async (text: string, agreed = false) => {
+    // Checked against everything said so far, so nothing they mention again is planned twice.
+    const owed = carryOverText(stillCarried(carried, text));
+    setPlanning(true);
+    const plan = await generateTodayPlan([owed, text].filter(Boolean).join("\n"), { startAt: startAt ?? undefined, agreed }).catch(() => null);
+    setPlanning(false);
+    if (!plan) {
       say({ role: "forge", text: "i couldn't put that together. try once more?" });
-    } finally {
-      setIsPlanning(false);
+      return;
     }
+    if (plan.commitments.length === 0) {
+      say({ role: "forge", text: whyNothing(plan) });
+      setUnplanned(text);
+      return;
+    }
+    StorageEngine.clearCarryOver().catch(() => {});
+    setPlanned(true);
+    say({ role: "forge", text: "alright. here's how it fits." });
+    // Today opens on the draft, where nothing starts until they say it looks good.
+    setTimeout(() => navigation.reset({ index: 0, routes: [{ name: "Today" }] }), BEFORE_TODAY_MS);
   };
 
   const handleSend = async (attachments: Attachment[]) => {
-    if (isUpdating) return;
-    const typed = input.trim();
+    const typed = chat.input.trim();
+    if (busy || (!typed && attachments.length === 0)) return;
     const earlier = said(messages);
     const worried = [typed, ...earlier].some(soundsLikeDanger);
-    if (phase === "direction_ask") {
-      if (!typed) return;
-      if (!worried) return handleDirection(typed);
-      // Not who they want to become. The question can wait for another day.
-      setPhase("planning_ask");
+    if (asking?.answer && !worried) {
+      chat.setInput("");
+      asking.answer(typed);
+      return;
     }
-    if (!typed && attachments.length === 0) return;
+    // Whatever was being asked can wait for another day.
+    if (asking) stopAsking();
+    setTalking(true);
 
-    if (isClarifying && attachments.length === 0 && !worried) {
+    if (unplanned !== null && attachments.length === 0 && !worried) {
       chat.setInput("");
       say({ role: "user", text: typed });
-      await planDay(`${pendingContext}\n${typed}`);
+      await planDay(`${unplanned}\n${typed}`);
       return;
     }
 
-    const daySoFar = day || (isClarifying ? pendingContext : "");
-    const outcome = await chat.send(attachments, {
-      daySoFar,
-      energy,
-      personality,
-      now: startAt ?? new Date(),
-    });
+    const daySoFar = day || (unplanned ?? "");
+    const outcome = await chat.send(attachments, { daySoFar, energy, personality, now: startAt ?? new Date() });
     if (outcome !== "unavailable") return;
     // Nobody in danger is handed a schedule.
     const care = careFirst(typed, earlier);
@@ -416,184 +100,71 @@ export default function ConversationScreen() {
     else await planDay([daySoFar, typed].filter(Boolean).join("\n"));
   };
 
-  // Once they're talking, the conversation gets the room.
-  const talking = day !== "" || isUpdating || messages[messages.length - 1]?.role === "user" || chat.mentorHasSpoken;
-
-  const handleReset = () => {
-    Alert.alert("reset forge?", "this clears everything and starts fresh.", [
-      { text: "cancel", style: "cancel" },
-      {
-        text: "reset",
-        style: "destructive",
-        onPress: async () => {
-          await resetForge();
-          navigation.reset({
-            index: 0,
-            routes: [{ name: "OnboardingWelcome" }],
-          });
-        },
-      },
-    ]);
-  };
+  const openKnown = () => navigation.navigate("Known");
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <View style={styles.resetRow}>
-          <Pressable onPress={() => navigation.navigate("Known")} accessibilityRole="button" hitSlop={12}>
-            <Text style={styles.resetText}>what forge knows</Text>
-          </Pressable>
-          <Pressable onPress={handleReset}>
-            <Text style={styles.resetText}>reset forge</Text>
-          </Pressable>
-        </View>
-
-        <View style={messages.length > 0 ? styles.contentCompact : styles.content}>
-          <FadeInView delay={200}>
-            <Text style={messages.length > 0 ? styles.greetingCompact : styles.greeting}>{getPersonalizedGreeting(userName)}</Text>
-          </FadeInView>
-        </View>
-
-        {messages.length > 0 && (
-          <ChatThread messages={messages} thinking={isUpdating} onAnswer={chat.answer} onOpenKnown={() => navigation.navigate("Known")} />
-        )}
-
-        {/* Memory Surface - shows relevant patterns during chat */}
-        {memoryInsights.length > 0 && phase === "planning_ask" && !talking && (
-          <FadeInView delay={500}>
-            <ChatMemorySurface insights={memoryInsights} />
-          </FadeInView>
-        )}
-
-        {/* Prediction Surface - shows relevant predictions during chat */}
-        {activePredictions.length > 0 && phase === "planning_ask" && !talking && (
-          <FadeInView delay={700}>
-            <ChatPredictionSurface predictions={activePredictions} />
-          </FadeInView>
-        )}
-
-        {/* Higher Self Surface - shows identity growth insights */}
-        {higherSelfMessage && phase === "planning_ask" && !talking && (
-          <FadeInView delay={900}>
-            <HigherSelfSurface message={higherSelfMessage} />
-          </FadeInView>
-        )}
-
-        {phase === "energy_ask" && (
-          <FadeInView delay={200} style={styles.energyContainer}>
-            <View style={styles.energyRow}>
-              {ENERGY_OPTIONS.map((opt) => (
-                <Pressable
-                  key={opt.level}
-                  style={styles.energyButton}
-                  onPress={() => handleEnergySelect(opt.level, opt.label)}
-                >
-                  <Text style={styles.energyText}>{opt.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </FadeInView>
-        )}
-
-        {phase === "direction_ask" && (
-          <FadeInView delay={200} style={styles.energyContainer}>
-            <View style={styles.energyRow}>
-              {directionSuggestions.map((d) => (
-                <Pressable key={d} style={styles.energyButton} onPress={() => handleDirection(d)}>
-                  <Text style={styles.energyText}>{d}</Text>
-                </Pressable>
-              ))}
-              <Pressable style={styles.energyButton} onPress={() => handleDirection(null)}>
-                <Text style={styles.energyText}>not now</Text>
-              </Pressable>
-            </View>
-          </FadeInView>
-        )}
-
-        {phase === "late_ask" && (
-          <FadeInView delay={200} style={styles.energyContainer}>
-            <View style={styles.energyRow}>
-              <Pressable style={styles.energyButton} onPress={() => handleLateChoice(true)}>
-                <Text style={styles.energyText}>after I sleep</Text>
-              </Pressable>
-              <Pressable style={styles.energyButton} onPress={() => handleLateChoice(false)}>
-                <Text style={styles.energyText}>I'm still going</Text>
-              </Pressable>
-            </View>
-          </FadeInView>
-        )}
-
-        {phase === "wake_ask" && (
-          <FadeInView delay={200} style={styles.energyContainer}>
-            <View style={styles.energyRow}>
-              {WAKE_OPTIONS.map((minutes) => (
-                <Pressable key={minutes} style={styles.energyButton} onPress={() => handleWakeChoice(minutes)}>
-                  <Text style={styles.energyText}>{formatWake(minutes)}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </FadeInView>
-        )}
-
-        {phase === "carry_ask" && (
-          <FadeInView delay={200} style={styles.energyContainer}>
-            <View style={styles.energyRow}>
-              <Pressable style={styles.energyButton} onPress={() => handleCarryChoice(true)}>
-                <Text style={styles.energyText}>carry it over</Text>
-              </Pressable>
-              <Pressable style={styles.energyButton} onPress={() => handleCarryChoice(false)}>
-                <Text style={styles.energyText}>let it go</Text>
-              </Pressable>
-            </View>
-          </FadeInView>
-        )}
-
-        {phase === "learn_ask" && learning && (
-          <FadeInView delay={200} style={styles.energyContainer}>
-            <View style={styles.energyRow}>
-              {learningChoiceLabels(learning).map((label, i) => (
-                <Pressable key={label} style={styles.energyButton} onPress={() => handleLearningChoice(i === 0)}>
-                  <Text style={styles.energyText}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </FadeInView>
-        )}
-
-        {unheard && !isUpdating && (
-          <View style={styles.dayCard}>
-            <Text style={styles.dayText}>your voice note is still here.</Text>
-            <Pressable accessibilityRole="button" style={styles.planButton} onPress={() => handleSend([...(chat.attachment ? [chat.attachment] : []), unheard])}>
-              <Text style={styles.planText}>send again</Text>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <View style={styles.top}>
+          <Hello>
+            <Pressable onPress={openKnown} hitSlop={14} accessibilityRole="button">
+              <Text style={Type.small} maxFontSizeMultiplier={LARGEST}>
+                what forge knows
+              </Text>
             </Pressable>
+          </Hello>
+          <Heading>what does today look like?</Heading>
+        </View>
+
+        <ChatThread messages={messages} thinking={busy} onAnswer={chat.answer} onOpenKnown={openKnown} />
+
+        {ready && !talking && (noticed.length > 0 || olderSelf) && (
+          <ChatCard>
+            {noticed.length > 0 && (
+              <>
+                <Text style={Type.small}>what i've noticed</Text>
+                {noticed.map((line) => (
+                  <Text key={line} style={Type.body}>{line}</Text>
+                ))}
+              </>
+            )}
+            {olderSelf && <Text style={Type.body}>{olderSelf}</Text>}
+          </ChatCard>
+        )}
+
+        {asking && <Choices key={asking.choices[0].label} choices={asking.choices} />}
+
+        {unheard && !busy && (
+          <ChatCard button={{ title: "send again", onPress: () => handleSend([...(chat.attachment ? [chat.attachment] : []), unheard]) }}>
+            <Text style={Type.body}>your voice note is still here.</Text>
+          </ChatCard>
+        )}
+
+        {ready && day !== "" && !busy && !planned && unplanned === null && (
+          <ChatCard button={{ title: "plan this", onPress: () => planDay(day, true) }}>
+            <Text style={Type.small}>today, as i understand it</Text>
+            <Text style={Type.body}>{day}</Text>
+          </ChatCard>
+        )}
+
+        {ready && !talking && useCalendar && (
+          <View style={styles.offer}>
+            <Button kind="quiet" title="use my calendar" onPress={useCalendar} />
           </View>
         )}
 
-        {day !== "" && !isUpdating && !isClarifying && phase === "planning_ask" && (
-          <FadeInView duration={250} style={styles.dayCard}>
-            <Text style={styles.dayLabel}>today, as i understand it</Text>
-            <Text style={styles.dayText}>{day}</Text>
-            <Pressable accessibilityRole="button" style={styles.planButton} onPress={() => planDay(day)}>
-              <Text style={styles.planText}>plan this</Text>
-            </Pressable>
-          </FadeInView>
-        )}
-
-        {(phase === "planning_ask" || phase === "direction_ask") && (
-          <FadeInView delay={200} style={styles.footer}>
+        {(ready || asking?.answer) && !planned && (
+          <View style={styles.footer}>
             <Composer
-              value={input}
+              value={chat.input}
               onChangeText={chat.setInput}
               attachment={chat.attachment}
               onAttachmentChange={chat.setAttachment}
               onSend={handleSend}
-              busy={isUpdating}
-              canAttach={canAttach && phase === "planning_ask"}
+              busy={busy}
+              canAttach={canAttach && ready}
             />
-          </FadeInView>
+          </View>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -601,107 +172,9 @@ export default function ConversationScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  resetRow: {
-    flexWrap: "wrap",
-    columnGap: 16,
-    paddingTop: 24,
-    paddingHorizontal: 24,
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  resetText: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 48,
-    justifyContent: "center",
-  },
-  contentCompact: {
-    paddingHorizontal: 24,
-    paddingTop: 8,
-  },
-  greetingCompact: {
-    fontSize: Typography.headline,
-    fontFamily: FontFamily.semibold,
-    color: Colors.primary,
-  },
-  greeting: {
-    fontSize: Math.round(Typography.hero * 1.1),
-    fontFamily: FontFamily.semibold,
-    color: Colors.primary,
-    letterSpacing: -0.5,
-    marginBottom: 24,
-  },
-  energyContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 16,
-  },
-  energyRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  energyButton: {
-    flexGrow: 1,
-    minHeight: 44,
-    justifyContent: "center",
-    backgroundColor: Colors.surface,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    alignItems: "center",
-  },
-  energyText: {
-    fontSize: Typography.callout,
-    fontFamily: FontFamily.regular,
-    color: Colors.primary,
-  },
-  dayCard: {
-    marginHorizontal: 24,
-    marginBottom: 12,
-    padding: 16,
-    gap: 8,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
-  },
-  dayLabel: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.regular,
-    color: Colors.secondary,
-  },
-  dayText: {
-    fontSize: Typography.body,
-    lineHeight: Typography.body * 1.4,
-    fontFamily: FontFamily.regular,
-    color: Colors.primary,
-  },
-  planButton: {
-    minHeight: 44,
-    marginTop: 4,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Colors.primary,
-  },
-  planText: {
-    fontSize: Typography.callout,
-    fontFamily: FontFamily.medium,
-    color: Colors.background,
-  },
-  footer: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-  },
+  container: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
+  top: { paddingHorizontal: 24, paddingBottom: 8 },
+  offer: { paddingHorizontal: 24 },
+  footer: { paddingHorizontal: 16, paddingBottom: 12 },
 });

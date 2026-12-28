@@ -9,6 +9,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     setItem: async (k: string, v: string) => void stored.set(k, v),
     removeItem: async (k: string) => void stored.delete(k),
     multiRemove: async (ks: string[]) => ks.forEach((k) => stored.delete(k)),
+    getAllKeys: async () => [...stored.keys()],
   },
 }));
 
@@ -131,7 +132,7 @@ describe("asking through the server", () => {
     const provider = new GeminiProvider({ serverUrl: SERVER, invite: await ready() });
     const error = await jsonWithRetry(provider, { ...hello, fast: true }).catch((e) => e);
     expect(error).toBeInstanceOf(DailyLimitError);
-    expect(classifyError(error).kind).toBe("daily_limit");
+    expect(classifyError(error)).toBe("daily_limit");
     expect(mock).toHaveBeenCalledTimes(1);
   });
   it("stops when the code is switched off, and says so without asking next time", async () => {
@@ -141,7 +142,7 @@ describe("asking through the server", () => {
     for (let i = 0; i < 2; i++) {
       const error = await jsonWithRetry(provider, hello).catch((e) => e);
       expect(error).toBeInstanceOf(InviteCodeError);
-      expect(classifyError(error).kind).toBe("code_off");
+      expect(classifyError(error)).toBe("code_off");
     }
     expect(mock).toHaveBeenCalledTimes(1);
     expect([invite.status(), provider.isConfigured(), await StorageEngine.loadInviteCode()]).toEqual(["off", false, CODE]);

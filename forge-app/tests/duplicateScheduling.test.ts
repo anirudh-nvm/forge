@@ -1,17 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { scheduleDay } from "../src/brain/Scheduler";
 
+const EARLY = new Date(2026, 11, 28, 6);
+
 describe("duplicate scheduling", () => {
   it("schedules duplicate-titled flexible tasks at different times", () => {
-    const { plan } = scheduleDay(
+    const plan = scheduleDay(
       [],
       [
-        { title: "Competitive Exam", constraints: [], confidence: 0.9 },
-        { title: "Competitive Exam", constraints: [], confidence: 0.8 },
-      ],
-      [],
-      []
-    );
+        { title: "Competitive Exam", constraints: [] },
+        { title: "Competitive Exam", constraints: [] },
+      ], { now: EARLY });
 
     const exams = plan.commitments.filter(c => c.title === "Competitive Exam");
     expect(exams).toHaveLength(2);
@@ -19,15 +18,12 @@ describe("duplicate scheduling", () => {
   });
 
   it("assigns unique ids to duplicate-titled commitments", () => {
-    const { plan } = scheduleDay(
+    const plan = scheduleDay(
       [],
       [
-        { title: "Competitive Exam", constraints: [], confidence: 0.9 },
-        { title: "Competitive Exam", constraints: [], confidence: 0.8 },
-      ],
-      [],
-      []
-    );
+        { title: "Competitive Exam", constraints: [] },
+        { title: "Competitive Exam", constraints: [] },
+      ], { now: EARLY });
 
     const ids = plan.commitments.map(c => c.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -37,15 +33,12 @@ describe("duplicate scheduling", () => {
   });
 
   it("does not overlap duplicate-titled commitments", () => {
-    const { plan } = scheduleDay(
+    const plan = scheduleDay(
       [],
       [
-        { title: "Competitive Exam", constraints: [], confidence: 0.9 },
-        { title: "Competitive Exam", constraints: [], confidence: 0.8 },
-      ],
-      [],
-      []
-    );
+        { title: "Competitive Exam", constraints: [] },
+        { title: "Competitive Exam", constraints: [] },
+      ], { now: EARLY });
 
     const parse = (t: string) => {
       const match = t.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i);
@@ -64,21 +57,5 @@ describe("duplicate scheduling", () => {
     const bStart = parse(exams[1].startTime);
     const bEnd = parse(exams[1].endTime);
     expect(aStart < bEnd && bStart < aEnd).toBe(false);
-  });
-
-  it("carries confidence onto scheduled commitments", () => {
-    const { plan } = scheduleDay(
-      [],
-      [
-        { title: "Competitive Exam", constraints: [], confidence: 0.9 },
-        { title: "Competitive Exam", constraints: [], confidence: 0.8 },
-      ],
-      [],
-      []
-    );
-
-    const exams = plan.commitments.filter(c => c.title === "Competitive Exam");
-    expect(exams[0].confidence).toBe(0.9);
-    expect(exams[1].confidence).toBe(0.8);
   });
 });

@@ -9,9 +9,10 @@
  * changes without permission, and nothing here depends on AI.
  */
 import type { TodayPlan } from "../types/todayPlan";
-import type { Commitment, MissReason } from "../types/commitment";
+import type { MissReason } from "../types/commitment";
 import { isKept } from "../types/commitment";
 import type { Experiment, ExperimentOutcome } from "../memory/ExperimentTypes";
+import { promisesOn } from "../day/Promises";
 import { parseTimeToMinutes } from "../utils/timeUtils";
 
 export type TimeWindow = "morning" | "afternoon" | "evening";
@@ -58,15 +59,15 @@ export function baseTitle(title: string): string {
 }
 
 /**
- * Past attempts at flexible promises. Fixed events (college, meetings) are
- * not the user's to move, so they teach nothing about timing. A promise that
- * was let go as "not important anymore" was a choice, not a miss.
+ * Past attempts at promises. College or a meeting isn't theirs to move, so it
+ * teaches nothing about timing. A promise that was let go as "not important
+ * anymore" was a choice, not a miss.
  */
 export function attemptsFrom(days: PastDay[]): Attempt[] {
   const attempts: Attempt[] = [];
   for (const { date, plan } of days) {
-    for (const c of plan.commitments as Commitment[]) {
-      if (c.locked || c.missReason === "not_important") continue;
+    for (const c of promisesOn(plan)) {
+      if (c.missReason === "not_important") continue;
       attempts.push({
         title: baseTitle(c.title),
         date,

@@ -3,10 +3,11 @@
  * repeats the user's words for a time; this turns that into changes the phone
  * can place, and drops whatever the user didn't say.
  */
-import { mergeChanges, placeChanges, spoken, isOnCalendar, type DayChange, type DayPart } from "../day/PlaceChanges";
+import { mergeChanges, placeChanges, spoken, type DayChange, type DayPart } from "../day/PlaceChanges";
+import { isOnCalendar } from "../day/Promises";
 import { readLine } from "../day/ChangesFromText";
-import { asClock, timesFromNow, timesIn } from "../day/DayAhead";
-import { displayTitle, isKept, type Commitment } from "../types/commitment";
+import { asClock, timesFromNow, timesIn } from "../utils/spokenTime";
+import { isKept, nameOf, type Commitment } from "../types/commitment";
 import type { TodayPlan } from "../types/todayPlan";
 import { parseTimeToMinutes } from "../utils/timeUtils";
 import { careFirst } from "./NoAnswer";
@@ -27,7 +28,6 @@ const HALF_DAY = 12 * 60;
 const A_MOMENT = 5;
 const PARTS = ["morning", "afternoon", "evening"];
 
-const nameOf = (c: Commitment) => displayTitle(c).toLowerCase();
 const inOrder = (plan: TodayPlan) => [...plan.commitments].sort((a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime));
 const added = (changes: DayChange[]) => changes.flatMap((c) => (c.type === "add" && c.id ? [{ ...c, id: c.id }] : []));
 
@@ -41,7 +41,7 @@ export function planLines(planned: PlannedDay): string {
   const short = new Map([...idsOf(planned)].map(([a, b]) => [b, a]));
   const names = new Map(plan.commitments.map((c) => [c.id, nameOf(c)]));
   const state = (c: Commitment) =>
-    c.completed ? (isKept(c) ? "finished" : "let go") : c.id === activeId ? "happening now" : isOnCalendar(c, plan) ? "calendar" : c.locked ? "fixed" : "flexible";
+    c.completed ? (isKept(c) ? "finished" : "let go") : c.id === activeId ? "happening now" : isOnCalendar(c) ? "calendar" : c.locked ? "fixed" : "flexible";
   const lines = inOrder(plan).map((c) => `${short.get(c.id)} | ${nameOf(c)} | ${c.startTime} to ${c.endTime} | ${state(c)}`);
   const agreed = soFar.map((c) => {
     const id = short.get(c.id ?? "");

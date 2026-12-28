@@ -20,7 +20,7 @@ These rules are non-negotiable. They define what AI may and may never do in Forg
 - ❌ **Change experiments** — experiments are proposed, user chooses
 - ❌ **Adapt automatically** — every adaptation requires explicit user approval
 - ❌ **Move commitments** — AI may suggest a change; `PlaceChanges` decides the times, and only the user's tap on "update today" applies it
-- ❌ **Override deterministic systems** — Scheduler, Validator, Trust, Patterns are AI-free
+- ❌ **Override deterministic systems** — Planning, Trust and Patterns are AI-free
 - ❌ **Decide what is remembered** — AI may suggest a memory; the app saves only what the user really said, shows it, and lets them undo it
 - ❌ **Delete a memory** — only the user's tap does that
 - ❌ **Silently change plans** — every change requires user action
@@ -30,29 +30,27 @@ These rules are non-negotiable. They define what AI may and may never do in Forg
 ## Architecture Enforcement
 
 ```
-Conversation (AI) → Validator → ConversationAnalysis → Scheduler (deterministic) → Plan
-                           ↑
-                    AI output validated,
-                    retry once, then
-                    fallback to regex parser
+Their words ──────────────→ ReadPlan → Scheduler → Plan          (on the phone, no AI)
+     │                                                ↑
+     └→ Mentor (AI) → changes, checked → PlaceChanges → the card → their tap
 ```
 
-## Contract Enforcement
+The mentor's answer is checked before anything uses it. What doesn't fit is dropped, a claim about their past that the evidence doesn't support is removed, and a change becomes a suggestion they can see.
 
-The `ConversationContract` is the single truth. Any field not in the schema is discarded. Missing required fields = validation failure.
+## When The AI Can't Answer
 
-## Fallback Chain
+1. Try again, for as long as someone would wait
+2. Understand what they typed on the phone, without AI
+3. Say so, and keep what they wrote or recorded
 
-1. AI extraction (with validation + retry)
-2. Deterministic regex parser (existing pipeline)
-3. User clarification (if both fail)
+Planning never needs the AI.
 
 ## Explainability
 
-Every extracted item carries `source: "user" | "memory" | "assumption" | "scheduler" | "planning_profile"`.
+"Why this time" says only what is true, and what they said comes first.
 
-UI shows: "I scheduled DSA after lunch because you asked for it after lunch." (source: user)
-Not: "I scheduled DSA after lunch." (no source)
+UI shows: "gym is in the evening, as you asked."
+Not: "evenings are your best time for gym." (nothing behind it)
 
 ## The AI key and the server
 

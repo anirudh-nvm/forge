@@ -1,10 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import { generatePlan } from "../src/brain/Brain";
-import { classifySentence, deriveLabel } from "../src/brain/pipeline/IntentClassifier";
-import { extractEntities } from "../src/brain/pipeline/EntityExtractor";
-import { getCurrentDayState } from "../src/day/DayStateEngine";
-import { generateLiveBrief } from "../src/day/LiveBriefEngine";
+import { readPlan } from "../src/brain/ReadPlan";
+import { liveBrief } from "../src/day/LiveBrief";
 import { displayTitle } from "../src/types/commitment";
 
 const morning = new Date("2026-12-13T07:00:00");
@@ -15,7 +13,8 @@ async function plan(conversation: string) {
 }
 
 function label(sentence: string): string | undefined {
-  return deriveLabel(sentence, extractEntities(sentence)[0]);
+  const { fixed, tasks } = readPlan(sentence, { now: morning });
+  return [...fixed, ...tasks][0].label;
 }
 
 describe("labels keep the user's own words", () => {
@@ -39,13 +38,7 @@ describe("labels keep the user's own words", () => {
 
   it("stops at time and connector words", () => {
     expect(label("study physics tonight")).toBe("Study physics");
-    expect(label("dinner with family at 8")).toBeUndefined();
-  });
-
-  it("is carried on the classified sentence", () => {
-    const c = classifySentence("call mom at 6pm", "call mom at 6pm");
-    expect(c.entity).toBe("Call Parents");
-    expect(c.label).toBe("Call mom");
+    expect(label("dinner with family at 8")).toBe("Dinner with family");
   });
 });
 
@@ -60,20 +53,13 @@ describe("plans keep the canonical title and add the label", () => {
 
   it("numbers split sessions in the label too", async () => {
     const p = await plan("study physics for 4 hours in 2 sessions");
-    const labels = p.commitments.map((c) => c.label).filter(Boolean);
-    if (labels.length > 1) {
-      expect(labels[0]).toMatch(/^Study physics \(session 1\/\d\)$/);
-    } else {
-      expect(labels).toEqual(["Study physics"]);
-    }
+    expect(p.commitments.map((c) => c.label)).toEqual(["Study physics (session 1/2)", "Study physics (session 2/2)"]);
   });
 
-  it("shows the label in the live brief", async () => {
+  it("says it in their words at the top of the day", async () => {
     const p = await plan("call mom at 6pm");
-    const state = getCurrentDayState(p, new Date("2026-12-13T17:30:00"));
-    const brief = generateLiveBrief(state, p, "supportive", "Ani");
-    expect(JSON.stringify(brief)).toContain("Call mom");
-    expect(JSON.stringify(brief)).not.toContain("Call Parents");
+    const { headline } = liveBrief(p, new Date("2026-12-13T17:30:00"), { personality: "supportive", lifeDirection: null, priorities: [] });
+    expect(headline).toBe("first up: call mom at 6:00 pm.");
   });
 
   it("falls back to the title when there is no label", () => {

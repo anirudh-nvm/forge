@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, Modal } from "react-native";
 import { Colors } from "../../constants/colors";
-import { FontFamily, Typography } from "../../constants/typography";
-import { Spacing } from "../../constants/spacing";
-import { useForge } from "../../context/ForgeContext";
+import { Type } from "../../constants/typography";
+import { forgeAI } from "../../ai/services";
 
 interface PanelProps {
   visible: boolean;
@@ -34,7 +33,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function DeveloperAIPanel({ visible, onClose }: PanelProps) {
-  const { ai } = useForge();
+  // Its numbers change without React knowing, so it is drawn afresh each time.
+  "use no memo";
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -45,6 +45,7 @@ export default function DeveloperAIPanel({ visible, onClose }: PanelProps) {
 
   if (!visible) return null;
 
+  const ai = forgeAI();
   const client = ai.client;
   const status = client.status();
   const summary = ai.metrics.analytics.summary();
@@ -53,9 +54,6 @@ export default function DeveloperAIPanel({ visible, onClose }: PanelProps) {
   const health = ai.metrics.health();
   const lastDebug = ai.metrics.analytics.debugLog[ai.metrics.analytics.debugLog.length - 1];
   const today = tokens.todayTokens();
-
-  const providerLabel =
-    status.name === "deterministic" ? "deterministic" : client.name;
 
   return (
     <Modal
@@ -75,7 +73,7 @@ export default function DeveloperAIPanel({ visible, onClose }: PanelProps) {
 
           <ScrollView contentContainerStyle={styles.content}>
             <Section title="provider">
-              <Row label="Active provider" value={providerLabel} />
+              <Row label="Active provider" value={client.name} />
               <Row label="Model" value={status.model} />
               <Row
                 label="Configured"
@@ -94,7 +92,6 @@ export default function DeveloperAIPanel({ visible, onClose }: PanelProps) {
               <Row label="Success rate" value={`${summary.successRate}%`} />
               <Row label="Retries" value={String(summary.retryCount)} />
               <Row label="Parse failures" value={String(summary.parseFailures)} />
-              <Row label="AI vs fallback" value={`${summary.aiUsedPct}% / ${summary.deterministicPct}%`} />
             </Section>
 
             <Section title="timing by operation">
@@ -138,9 +135,9 @@ export default function DeveloperAIPanel({ visible, onClose }: PanelProps) {
                   <Row label="Cache" value={lastDebug.cached ? "hit" : "miss"} />
                   <Row label="Duration" value={`${lastDebug.durationMs}ms`} />
                   <Row
-                    label="Fallback reason"
-                    value={lastDebug.fallbackReason ?? "—"}
-                    highlight={Boolean(lastDebug.fallbackReason)}
+                    label="Error"
+                    value={lastDebug.error ?? "—"}
+                    highlight={Boolean(lastDebug.error)}
                   />
                   <Row label="Prompt" value={lastDebug.prompt} />
                   <Row label="Response" value={lastDebug.response} />
@@ -164,7 +161,7 @@ const styles = StyleSheet.create({
   },
   panel: {
     height: "80%",
-    marginHorizontal: Spacing.md,
+    marginHorizontal: 16,
     backgroundColor: Colors.surface,
     borderRadius: 24,
     borderWidth: 1,
@@ -175,58 +172,47 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingHorizontal: 24,
+    paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
   },
   headerTitle: {
-    fontSize: Typography.headline,
-    fontFamily: FontFamily.semibold,
-    color: Colors.primary,
+    ...Type.name,
   },
   headerClose: {
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
+    ...Type.body,
   },
   content: {
-    padding: Spacing.lg,
-    paddingBottom: Spacing.xxl,
-    gap: Spacing.md,
+    padding: 24,
+    paddingBottom: 48,
+    gap: 16,
   },
   section: {
     backgroundColor: Colors.background,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.divider,
-    padding: Spacing.md,
+    padding: 16,
   },
   sectionTitle: {
-    fontSize: Typography.subheadline,
-    fontFamily: FontFamily.medium,
-    color: Colors.secondary,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: Spacing.sm,
+    ...Type.label,
+    marginBottom: 8,
   },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
     paddingVertical: 4,
-    gap: Spacing.md,
+    gap: 16,
   },
   rowLabel: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
+    ...Type.small,
     flexShrink: 0,
     maxWidth: "40%",
   },
   rowValue: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.medium,
+    ...Type.small,
     color: Colors.primary,
     flex: 1,
     textAlign: "right",

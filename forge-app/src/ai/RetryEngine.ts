@@ -1,6 +1,5 @@
 import type { JSONResult } from "./types/AIResponse";
 import { AIJSONParseError, AIProviderError } from "./types/AIResponse";
-import { JSON_MODE_INSTRUCTION } from "./JSONMode";
 import { aiAnalytics } from "./AIAnalytics";
 
 /** Anything that can produce structured JSON — AIProvider or AIClient. */
@@ -16,7 +15,7 @@ export type RetryOptions = {
 
 const DEFAULT_RETRY_HINT = `Your previous response was not valid JSON. Please try again.
 
-${JSON_MODE_INSTRUCTION}`;
+Return ONLY valid JSON. No markdown, no code fences, no explanation, no prose. Nothing but the JSON object.`;
 
 function isRetryableError(e: unknown): boolean {
   if (e instanceof AIJSONParseError) return true;

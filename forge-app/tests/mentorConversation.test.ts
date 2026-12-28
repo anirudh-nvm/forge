@@ -20,7 +20,7 @@ import type { ProviderConfig } from "../src/ai/types/AIResponse";
 import type { Commitment } from "../src/types/commitment";
 import type { PastDay } from "../src/learning/TimingLearning";
 
-const SERVER: ProviderConfig = { serverUrl: "https://forge.test", invite: { current: () => "forge-7kqm-2xvd", status: () => "on", turnedOff: () => {}, recheck: async () => {} } };
+const SERVER: ProviderConfig = { serverUrl: "https://forge.test", invite: { current: () => "forge-7kqm-2xvd", status: () => "on", turnedOff: () => {} } };
 const AUDIO = { mimeType: "audio/mp4", data: "AAAA" };
 const PHOTO = { mimeType: "image/jpeg", data: "BBBB" };
 
@@ -185,7 +185,7 @@ describe("a turn with the mentor", () => {
   it("reports failure instead of pretending to have listened", async () => {
     const service = createMentorConversationService(new AIClient(new GeminiProvider()));
     const result = await service.respond(turnInput({ media: [AUDIO] }));
-    expect(result).toMatchObject({ ok: false, failure: { kind: "unconfigured" } });
+    expect(result).toMatchObject({ ok: false, failure: "unconfigured" });
   });
 
   it("speaks in the way the user chose", () => {

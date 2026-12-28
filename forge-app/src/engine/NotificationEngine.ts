@@ -1,6 +1,15 @@
+/** Reminders for today's plan: when each thing starts, and asking how it went. */
 import * as Notifications from "expo-notifications";
-import { displayTitle, type Commitment } from "../types/commitment";
-import { dayMinutesNow, parseTimeToMinutes as sharedTimeToMinutes } from "../utils/timeUtils";
+import { Platform } from "react-native";
+import { forgeDate } from "../day/ForgeDay";
+import { isOnCalendar, isPromise } from "../day/Promises";
+import { nameOf, type Commitment } from "../types/commitment";
+import type { TodayPlan } from "../types/todayPlan";
+import { dayMinutesNow, parseTimeToMinutes } from "../utils/timeUtils";
+
+const CHANNEL = "forge-reminders";
+
+export type Reminder = { at: Date; title: string; body: string; commitmentId: string };
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -11,123 +20,65 @@ Notifications.setNotificationHandler({
   }),
 });
 
-function parseTimeToMinutes(timeStr: string): number {
-  // Shared parser: 12–4 AM is tonight, the end of today's plan.
-  if (!/\d/.test(timeStr)) return -1;
-  return sharedTimeToMinutes(timeStr);
+/** A plan time on the clock. Up after midnight, the plan still counts from the day before. */
+function clockTime(time: string, now: Date): Date {
+  const daysBack = dayMinutesNow(now) >= 24 * 60 ? 1 : 0;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysBack, 0, parseTimeToMinutes(time));
 }
 
-function scheduledDate(timeStr: string): Date {
-  // Up after midnight, today's plan still counts from the day before.
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, now.getHours() * 60 + now.getMinutes() - dayMinutesNow(now));
-  const minutes = parseTimeToMinutes(timeStr);
-  if (minutes < 0) return today;
-  return new Date(today.getTime() + minutes * 60 * 1000);
+/** What is still ahead on the plan. Their calendar does its own reminding, and how it went is only asked about promises. */
+export function remindersFor(plan: TodayPlan | null, now: Date): Reminder[] {
+  if (!plan) return [];
+  const about = (c: Commitment): Reminder[] => [
+    { at: clockTime(c.startTime, now), title: "it's time.", body: `${nameOf(c)} starts now.`, commitmentId: c.id },
+    ...(isPromise(c)
+      ? [{ at: clockTime(c.endTime, now), title: "how did it go?", body: `did you complete ${nameOf(c)}?`, commitmentId: c.id }]
+      : []),
+  ];
+  return plan.commitments.filter((c) => !c.completed && !isOnCalendar(c)).flatMap(about).filter((r) => r.at > now);
 }
 
-export async function requestPermission(): Promise<boolean> {
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  if (existing === "granted") return true;
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status === "granted";
+/** Asks once the day is really on: they've said the plan looks good. */
+async function mayRemind(ask: boolean): Promise<boolean> {
+  if ((await Notifications.getPermissionsAsync()).granted) return true;
+  if (!ask) return false;
+  // Android only shows the question once there is a channel.
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync(CHANNEL, { name: "reminders", importance: Notifications.AndroidImportance.DEFAULT });
+  }
+  return (await Notifications.requestPermissionsAsync()).granted;
 }
 
-export async function hasPermission(): Promise<boolean> {
-  const { status } = await Notifications.getPermissionsAsync();
-  return status === "granted";
-}
-
-export async function scheduleCommitmentReminder(
-  commitment: Commitment
-): Promise<string | null> {
-  const has = await hasPermission();
-  if (!has) return null;
-
-  const triggerDate = scheduledDate(commitment.startTime);
-  if (triggerDate.getTime() <= Date.now()) return null;
-
-  const id = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: "it's time.",
-      body: `${displayTitle(commitment)} starts now.`,
-      data: { commitmentId: commitment.id, type: "commitment_start" },
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: triggerDate,
-    },
-  });
-
-  return id;
-}
-
-export async function scheduleFollowUp(
-  commitment: Commitment
-): Promise<string | null> {
-  const has = await hasPermission();
-  if (!has) return null;
-
-  const triggerDate = scheduledDate(commitment.endTime);
-  if (triggerDate.getTime() <= Date.now()) return null;
-
-  const id = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: "how did it go?",
-      body: `did you complete ${displayTitle(commitment).toLowerCase()}?`,
-      data: { commitmentId: commitment.id, type: "follow_up" },
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: triggerDate,
-    },
-  });
-
-  return id;
-}
-
-export async function scheduleMorningBrief(
-  summary: string
-): Promise<string | null> {
-  const has = await hasPermission();
-  if (!has) return null;
-
-  const id = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: "good morning.",
-      body: summary || "your day is ready. take a look.",
-      data: { type: "morning_brief" },
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: 8,
-      minute: 0,
-    },
-  });
-
-  return id;
-}
-
-export async function schedulePlanReminders(
-  commitments: Commitment[]
-): Promise<void> {
-  await cancelAllScheduled();
-
-  for (const c of commitments) {
-    if (c.completed) continue;
-    await scheduleCommitmentReminder(c);
-    await scheduleFollowUp(c);
+async function replaceReminders(plan: TodayPlan | null): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
+  const reminders = remindersFor(plan, new Date());
+  if (reminders.length === 0 || !(await mayRemind(plan?.status === "active"))) return;
+  for (const { at, title, body, commitmentId } of reminders) {
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, data: { commitmentId, day: forgeDate() } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
+    });
   }
 }
 
-export async function cancelAllScheduled(): Promise<void> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
+let latest: Promise<void> = Promise.resolve();
+
+/** Makes the phone's reminders match the plan. One change at a time, so two quick ones never mix. */
+export function keepReminders(plan: TodayPlan | null): Promise<void> {
+  latest = latest.then(() => replaceReminders(plan)).catch(() => {});
+  return latest;
 }
 
-export async function cancelById(id: string): Promise<void> {
-  await Notifications.cancelScheduledNotificationAsync(id);
-}
-
-export async function getAllScheduled(): Promise<Notifications.NotificationRequest[]> {
-  return Notifications.getAllScheduledNotificationsAsync();
+/** Calls `open` with the promise a tapped reminder is about: the one that opened the app, and any after it. */
+export function onReminderTap(open: (commitmentId: string) => void): () => void {
+  const heard = ({ notification }: Notifications.NotificationResponse) => {
+    Notifications.clearLastNotificationResponse();
+    const { commitmentId, day } = notification.request.content.data ?? {};
+    // Names come back every day, so yesterday's "gym" isn't today's.
+    if (typeof commitmentId === "string" && day === forgeDate()) open(commitmentId);
+  };
+  const first = Notifications.getLastNotificationResponse();
+  if (first) heard(first);
+  const subscription = Notifications.addNotificationResponseReceivedListener(heard);
+  return () => subscription.remove();
 }

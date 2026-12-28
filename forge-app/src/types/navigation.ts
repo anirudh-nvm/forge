@@ -1,5 +1,3 @@
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-
 export type RootStackParamList = {
   Conversation: undefined;
   Today: undefined;
@@ -16,9 +14,5 @@ export type RootStackParamList = {
   OnboardingDirection: undefined;
   OnboardingPriorities: undefined;
   OnboardingPersonality: undefined;
-  OnboardingReady: undefined;
   OnboardingExplainer: undefined;
 };
-
-export type ScreenNavigationProp<T extends keyof RootStackParamList> =
-  NativeStackNavigationProp<RootStackParamList, T>;

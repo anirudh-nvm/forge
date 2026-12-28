@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 import { generatePlan } from "../src/brain/Brain";
-import { findLateBedtime } from "../src/brain/Preprocessor";
 import { parseTimeToDecimal, dayMinutesNow } from "../src/utils/timeUtils";
 import { setStartedEarly, forgeDate } from "../src/day/ForgeDay";
 import { getSessionState } from "../src/engine/SessionEngine";
@@ -65,15 +64,8 @@ describe("flexible tasks go past midnight only when the user will be up", () => 
 
   it("uses the night up to a late bedtime", async () => {
     const r = await plan(`${day}, sleep at 1am`);
-    expect(r.items).toContainEqual(["DSA Practice", "9:30 PM", "12:30 AM"]);
+    expect(r.items).toEqual([["College", "10:00 AM", "8:00 PM"], ["DSA Practice", "9:00 PM", "12:00 AM"], ["Reading", "12:00 AM", "12:30 AM"]]);
     expect(r.unscheduled).toEqual([]);
-  });
-
-  it("reads late bedtimes, and ignores early ones", () => {
-    expect(findLateBedtime("i'll sleep at 1am")).toBe(25);
-    expect(findLateBedtime("staying up till 2am")).toBe(26);
-    expect(findLateBedtime("sleep at 11pm")).toBeNull();
-    expect(findLateBedtime("gym at 1am")).toBeNull();
   });
 });
 

@@ -1,146 +1,53 @@
-import { Pressable, Text, View, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Colors } from "../../constants/colors";
-import { FontFamily, Typography } from "../../constants/typography";
-import { displayTitle, isKept, type Commitment } from "../../types/commitment";
+import { Type } from "../../constants/typography";
+import { isPromise } from "../../day/Promises";
+import { whyHere } from "../../day/WhyHere";
+import { isKept, nameOf, outcomeLabel, type Commitment } from "../../types/commitment";
+import { whenItIs } from "../../utils/timeUtils";
+import Ring from "../ui/Ring";
 
 type Props = {
   commitment: Commitment;
+  /** What they're in or what comes next: the one name that's lit. */
+  upNext?: boolean;
+  /** Its time is over, and they haven't said how it went. */
+  asksHow: boolean;
+  /** Left out when there's nothing more to it than this. */
   onPress?: () => void;
-  sessionCount?: number;
-  isCalendar?: boolean;
 };
 
-const REASON_SUBTITLES: Record<string, string[]> = {
-  after_fixed_event: ["right after your fixed event", "flows from what comes before"],
-  after_recovery: ["after a recovery break", "pacing matters"],
-  preferred_time_window: ["in your preferred window", "your sweet spot"],
-  before_dinner: ["before dinner", "evening stays open"],
-  near_related: ["near similar work", "context stays fresh"],
-  late_afternoon: ["late afternoon slot", "later in the day"],
-  morning_preference: ["morning energy", "when you're sharpest"],
-  evening_preference: ["evening slot", "wraps up your day"],
-  first_thing: ["first thing", "before anything else"],
-  before_bedtime: ["before bedtime", "before you wind down"],
-};
-
-function getSubtitle(commitment: Commitment): string | null {
-  const reasons = commitment.placementReasons ?? [];
-  for (const reason of reasons) {
-    const options = REASON_SUBTITLES[reason];
-    if (options) {
-      return options[Math.floor(Math.random() * options.length)];
-    }
-  }
-  return null;
-}
-
-function getConfidenceDot(score?: number): { color: string; label: string } | null {
-  if (!score) return null;
-  if (score >= 0.9) return { color: Colors.secondary, label: "clear" };
-  if (score >= 0.7) return { color: Colors.secondary, label: "good" };
-  if (score >= 0.5) return { color: Colors.muted, label: "partial" };
-  return { color: Colors.muted, label: "unclear" };
-}
-
-export default function CommitmentRow({ commitment, onPress, sessionCount, isCalendar }: Props) {
-  const multiSession = !!sessionCount && sessionCount > 1;
-  const subtitle = getSubtitle(commitment);
-  const confidence = getConfidenceDot(commitment.confidence);
+/** One thing on the day: its name, when it is, and at most one line more. */
+export default function CommitmentRow({ commitment, upNext, asksHow, onPress }: Props) {
   const kept = isKept(commitment);
   const letGo = commitment.completed && !kept;
+  const name = nameOf(commitment);
+  const when = whenItIs(commitment);
+  const line = asksHow ? "how did it go?" : commitment.completed ? null : whyHere(commitment);
   return (
-    <Pressable onPress={onPress} style={styles.container}>
-      <View style={[styles.circle, isCalendar && styles.calendarCircle, kept && styles.circleKept]}>
-        {isCalendar && <Text style={styles.calendarIcon}>C</Text>}
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      accessibilityRole={onPress && "button"}
+      // The ring can only be seen, so how it went is said.
+      accessibilityLabel={[name, when, line ?? outcomeLabel(commitment)].filter(Boolean).join(", ")}
+    >
+      <View style={styles.words}>
+        <Text style={[Type.name, upNext && styles.lit, letGo && styles.letGo]}>{name}</Text>
+        <Text style={Type.small}>{when}</Text>
+        {line && <Text style={[Type.small, asksHow && styles.asks]}>{line}</Text>}
       </View>
-      <View style={styles.textBlock}>
-        <Text style={[styles.title, letGo && styles.titleLetGo]}>{displayTitle(commitment)}</Text>
-        {multiSession ? (
-          <Text style={styles.time}>{sessionCount} sessions today</Text>
-        ) : (
-          <Text style={styles.time}>{commitment.startTime} – {commitment.endTime}</Text>
-        )}
-        {subtitle && !multiSession && (
-          <Text style={styles.subtitle}>{subtitle}</Text>
-        )}
-      </View>
-      <View style={styles.rightSection}>
-        {confidence && commitment.confidence !== undefined && commitment.confidence < 0.7 && (
-          <View style={[styles.confidenceDot, { backgroundColor: confidence.color }]} />
-        )}
-        <Text style={styles.chevron}>›</Text>
-      </View>
+      {(isPromise(commitment) || kept) && <Ring kept={kept} quiet={letGo} />}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    gap: 12,
-  },
-  circle: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: Colors.muted,
-  },
-  circleKept: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  calendarCircle: {
-    borderColor: Colors.secondary,
-    backgroundColor: "transparent",
-  },
-  calendarIcon: {
-    fontSize: 7,
-    fontFamily: FontFamily.semibold,
-    color: Colors.secondary,
-    textAlign: "center",
-    lineHeight: 12,
-  },
-  titleLetGo: {
-    color: Colors.muted,
-    textDecorationLine: "line-through",
-  },
-  textBlock: {
-    flex: 1,
-  },
-  title: {
-    fontSize: Typography.headline,
-    fontFamily: FontFamily.regular,
-    color: Colors.primary,
-  },
-  time: {
-    fontSize: Typography.subheadline,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-    marginTop: 2,
-  },
-  subtitle: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.regular,
-    color: Colors.secondary,
-    opacity: 0.7,
-    marginTop: 2,
-  },
-  rightSection: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  confidenceDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  chevron: {
-    fontSize: Typography.headline,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-  },
+  card: { flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 16, paddingHorizontal: 20, borderRadius: 20, backgroundColor: Colors.surface },
+  pressed: { opacity: 0.7 },
+  words: { flex: 1, gap: 2 },
+  lit: { color: Colors.ember },
+  letGo: { color: Colors.muted },
+  asks: { color: Colors.primary },
 });

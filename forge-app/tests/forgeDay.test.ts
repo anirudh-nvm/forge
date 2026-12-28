@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { generatePlan } from "../src/brain/Brain";
 import { scheduleDay } from "../src/brain/Scheduler";
 import type { FixedEvent } from "../src/brain/types";
-import { addDays, forgeDate, formatWake, isBeforeWake, localDate, setStartedEarly, wakeTimeOn } from "../src/day/ForgeDay";
+import { addDays, forgeDate, formatWake, isStillUp, localDate, setStartedEarly, wakeTimeOn } from "../src/day/ForgeDay";
 
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m);
 
@@ -38,14 +38,22 @@ describe("the Forge day", () => {
   });
 
   it("knows when planning is probably for after sleep", () => {
-    expect(isBeforeWake(at(14, 2, 40), 8 * 60)).toBe(true);
-    expect(isBeforeWake(at(14, 7, 59), 8 * 60)).toBe(true);
-    expect(isBeforeWake(at(14, 8, 0), 8 * 60)).toBe(false);
-    expect(isBeforeWake(at(13, 23, 30), 8 * 60)).toBe(false);
+    expect(isStillUp(at(14, 2, 40), 8 * 60)).toBe(true);
+    expect(isStillUp(at(14, 2, 40), null)).toBe(true);
+    expect(isStillUp(at(14, 4, 30), 8 * 60)).toBe(true);
+    expect(isStillUp(at(13, 23, 30), 8 * 60)).toBe(false);
+  });
+
+  it("doesn't take getting up early for not having slept", () => {
+    expect(isStillUp(at(14, 6, 30), 8 * 60)).toBe(false);
+    expect(isStillUp(at(14, 5, 0), null)).toBe(false);
+  });
+
+  it("writes the time they wake up", () => {
     expect(wakeTimeOn(at(14, 2, 40), 7 * 60 + 30)).toEqual(at(14, 7, 30));
-    expect(formatWake(2 * 60 + 40)).toBe("2:40 AM");
-    expect(formatWake(12 * 60)).toBe("12:00 PM");
-    expect(formatWake(0)).toBe("12:00 AM");
+    expect(formatWake(2 * 60 + 40)).toBe("2:40 am");
+    expect(formatWake(12 * 60)).toBe("12:00 pm");
+    expect(formatWake(0)).toBe("12:00 am");
   });
 });
 
@@ -59,12 +67,12 @@ describe("planning after sleep", () => {
       afterSleep: true,
     });
     expect(out.todayPlan.commitments.map((c) => c.title)).toEqual(["College", "DSA Practice"]);
-    expect(out.todayPlan.unscheduled).toEqual([{ title: "Gym", reason: "6:30 AM – 7:30 AM is before you wake up" }]);
+    expect(out.todayPlan.unscheduled).toEqual([{ title: "Gym", reason: "6:30 am – 7:30 am is before you wake up" }]);
   });
 
   it("leaves the events it's given untouched, so they can be scheduled again", () => {
-    const events: FixedEvent[] = [{ title: "Gym", startTime: "6:30 AM", endTime: "7:30 AM", confidence: 0.95 }];
-    scheduleDay(events, [], [], [], at(14, 8, 0));
-    expect(events[0]).toEqual({ title: "Gym", startTime: "6:30 AM", endTime: "7:30 AM", confidence: 0.95 });
+    const events: FixedEvent[] = [{ title: "Gym", startTime: "6:30 AM", endTime: "7:30 AM" }];
+    scheduleDay(events, [], { now: at(14, 8, 0) });
+    expect(events[0]).toEqual({ title: "Gym", startTime: "6:30 AM", endTime: "7:30 AM" });
   });
 });

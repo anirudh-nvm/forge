@@ -1,31 +1,71 @@
-import { expect, it } from "vitest";
+/** What Forge points out about a day, worked out from the day as it is now. */
+import { describe, expect, it } from "vitest";
 import { currentWarnings } from "../src/day/CurrentWarnings";
 import { day } from "./helpers/day";
 
-const OLD = "College overlaps Reading: 7:00 PM-3:00 AM vs 2:30 AM-3:30 AM";
-const withWarnings = (plan: ReturnType<typeof day>, ...warnings: string[]) => ({ ...plan, warnings });
+const at = (hour: number) => new Date(2026, 11, 28, hour);
+const MORNING = at(7);
 
-it("drops a clash once the day no longer has it", () => {
-  const plan = withWarnings(day(["College", "7:00 PM", "8:00 PM"], ["Reading", "9:00 PM", "10:00 PM"]), OLD);
-  expect(currentWarnings(plan)).toEqual([]);
+describe("two things at once", () => {
+  it("names them, with the times as they are now", () => {
+    const plan = day(["College", "7:00 PM", "10:00 PM"], ["Reading", "9:00 PM", "10:30 PM"]);
+    expect(currentWarnings(plan, MORNING)).toEqual(["college overlaps reading from 9:00 pm to 10:00 pm"]);
+  });
+
+  it("says nothing once the day no longer has a clash", () => {
+    expect(currentWarnings(day(["College", "7:00 PM", "8:00 PM"], ["Reading", "9:00 PM", "10:00 PM"]), MORNING)).toEqual([]);
+  });
+
+  it("sees one that starts before midnight and ends after it", () => {
+    const plan = day(["Sleep", "11:00 PM", "7:00 AM"], ["Reading", "11:30 PM", "12:30 AM"]);
+    expect(currentWarnings(plan, MORNING)).toEqual(["sleep overlaps reading from 11:30 pm to 12:30 am"]);
+  });
+
+  it("doesn't count something that was let go", () => {
+    const plan = day(["College", "7:00 PM", "10:00 PM"], ["Reading", "9:00 PM", "10:30 PM", { completed: true, outcome: "skipped" }]);
+    expect(currentWarnings(plan, MORNING)).toEqual([]);
+  });
 });
 
-it("keeps a clash that is still there, with the times as they are now", () => {
-  const plan = withWarnings(day(["College", "7:00 PM", "10:00 PM"], ["Reading", "9:00 PM", "10:30 PM"]), OLD);
-  expect(currentWarnings(plan)).toEqual(["College overlaps Reading from 9:00 PM to 10:00 PM"]);
-});
+describe("a day that holds too much", () => {
+  const crammed = () =>
+    day(["DSA", "7:00 AM", "11:00 AM"], ["CAT", "11:00 AM", "2:00 PM"], ["Gym", "2:00 PM", "3:00 PM"], ["Coding", "3:00 PM", "5:00 PM"], ["Reading", "5:00 PM", "6:00 PM"]);
+  const college = { locked: true };
 
-it("doesn't count something that was let go", () => {
-  const plan = withWarnings(day(["College", "7:00 PM", "10:00 PM"], ["Reading", "9:00 PM", "10:30 PM", { completed: true, outcome: "skipped" }]), OLD);
-  expect(currentWarnings(plan)).toEqual([]);
-});
+  it("says how much was promised, and offers to move something", () => {
+    expect(currentWarnings(crammed(), MORNING)).toEqual(["that's about 11 hours of promises for one day. if one of them can wait, tell me."]);
+  });
 
-it("drops advice about how the day was laid out before", () => {
-  const plan = withWarnings(day(["Reading", "9:00 PM", "10:00 PM"]), "Only 5 min between College and Reading — severity: high");
-  expect(currentWarnings(plan)).toEqual([]);
-});
+  it("counts college when the evening is packed on top of it", () => {
+    const plan = day(["College", "9:00 AM", "5:00 PM", college], ["Study", "5:00 PM", "10:00 PM"], ["Gym", "10:00 PM", "11:00 PM"]);
+    expect(currentWarnings(plan, MORNING)).toEqual(["that's about 14 hours of plans for one day. if something can wait, tell me."]);
+  });
 
-it("leaves everything else alone", () => {
-  const plan = withWarnings(day(["Reading", "9:00 PM", "10:00 PM"]), "gym usually runs longer on Mondays");
-  expect(currentWarnings(plan)).toEqual(["gym usually runs longer on Mondays"]);
+  it("leaves an ordinary college day alone", () => {
+    const plan = day(["College", "9:00 AM", "5:00 PM", college], ["Gym", "6:00 PM", "7:00 PM"], ["DSA", "8:00 PM", "10:00 PM"]);
+    expect(currentWarnings(plan, MORNING)).toEqual([]);
+  });
+
+  it("only counts what is still ahead", () => {
+    expect(currentWarnings(crammed(), at(12))).toEqual([]);
+    const done = crammed();
+    for (const c of done.commitments.slice(0, 2)) Object.assign(c, { completed: true, outcome: "completed" });
+    expect(currentWarnings(done, MORNING)).toEqual([]);
+  });
+
+  it("doesn't count sleep and meals", () => {
+    const plan = day(
+      ["College", "9:00 AM", "5:00 PM", college], ["Dinner", "8:00 PM", "9:00 PM"], ["DSA", "9:00 PM", "11:00 PM"], ["Sleep", "11:00 PM", "7:00 AM"]
+    );
+    expect(currentWarnings(plan, MORNING)).toEqual([]);
+  });
+
+  it("counts a night shift through to the morning", () => {
+    const plan = day(["Study", "8:00 AM", "2:00 PM"], ["Work", "10:00 PM", "7:00 AM", college]);
+    expect(currentWarnings(plan, MORNING)).toEqual(["that's about 15 hours of plans for one day. if something can wait, tell me."]);
+  });
+
+  it("sees the whole day ahead when it was planned the night before", () => {
+    expect(currentWarnings(crammed(), at(5))).toHaveLength(1);
+  });
 });

@@ -1,153 +1,60 @@
-import * as Calendar from "expo-calendar";
-import type { CalendarEvent, CalendarPattern, CalendarRecurrence, CalendarSyncResult } from "../types/calendar";
-import type { Commitment } from "../types/commitment";
-import { localDate } from "../day/ForgeDay";
+/**
+ * What's already on their calendar. The phone's own permission is the only
+ * switch: it's asked for when they tap "use my calendar", and read when a day
+ * is planned. Without it, or when the phone can't say, there's nothing on it.
+ */
+import type { CalendarEvent } from "../brain/types";
+import { DAY_START_HOUR } from "../day/ForgeDay";
+import { formatTime } from "../utils/timeUtils";
 
-function formatDateKey(date: Date): string {
-  return localDate(date);
+/** Loaded when a day is planned, not when Forge opens. */
+const phone = () => import("expo-calendar");
+
+/** Longer than this is a trip or a holiday, not something to plan around. */
+const LONGEST = 12 * 60 * 60 * 1000;
+/** Named when Forge says what's on it. The rest are counted. */
+const MOST = 3;
+
+/** Whether they've never been asked. A phone only asks once. */
+export async function canAskForCalendar(): Promise<boolean> {
+  const { getCalendarPermissions } = await phone();
+  return String((await getCalendarPermissions()).status) === "undetermined";
 }
 
-function formatTime(date: Date): string {
-  let h = date.getHours();
-  const m = date.getMinutes();
-  const period = h >= 12 ? "PM" : "AM";
-  if (h === 0) h = 12;
-  else if (h > 12) h -= 12;
-  return m > 0 ? `${h}:${String(m).padStart(2, "0")} ${period}` : `${h}:00 ${period}`;
+/** Asks them, and says whether Forge may look. */
+export async function askForCalendar(): Promise<boolean> {
+  const { requestCalendarPermissions } = await phone();
+  return (await requestCalendarPermissions()).granted;
 }
 
-function mapRecurrence(rule: Calendar.RecurrenceRule | null): CalendarRecurrence {
-  if (!rule) return null;
-  switch (rule.frequency) {
-    case Calendar.Frequency.DAILY:
-      return "daily";
-    case Calendar.Frequency.WEEKLY:
-      return "weekly";
-    case Calendar.Frequency.MONTHLY:
-      return "monthly";
-    case Calendar.Frequency.YEARLY:
-      return "yearly";
-    default:
-      return null;
+/** What takes their time from `from` until that day ends, soonest first. */
+export async function eventsFrom(from: Date): Promise<CalendarEvent[]> {
+  const { Availability, EntityTypes, EventStatus, getCalendarPermissions, getCalendars, listEvents } = await phone();
+  if (!(await getCalendarPermissions()).granted) return [];
+  const until = new Date(from);
+  until.setHours(DAY_START_HOUR, 0, 0, 0);
+  if (until <= from) until.setDate(until.getDate() + 1);
+
+  const calendars = await getCalendars(EntityTypes.EVENT);
+  if (calendars.length === 0) return [];
+  const events: CalendarEvent[] = [];
+  for (const { title, startDate, endDate, allDay, availability, status } of await listEvents(calendars.map((c) => c.id), from, until)) {
+    const [start, end] = [new Date(startDate), new Date(endDate)];
+    if (!title?.trim() || allDay || availability === Availability.FREE || status === EventStatus.CANCELED) continue;
+    if (end <= start || end <= from || start >= until || end.getTime() - start.getTime() > LONGEST) continue;
+    // The same meeting, on two calendars.
+    if (events.some((e) => e.title === title.trim() && e.start.getTime() === start.getTime())) continue;
+    events.push({ title: title.trim(), start, end: end > until ? until : end });
   }
+  return events.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
 
-function parseDate(val: string | Date): Date {
-  if (val instanceof Date) return val;
-  return new Date(val);
-}
-
-export async function requestPermission(): Promise<boolean> {
-  const { status } = await Calendar.requestCalendarPermissions();
-  return status === "granted";
-}
-
-export async function checkPermission(): Promise<boolean> {
-  const { status } = await Calendar.getCalendarPermissions();
-  return status === "granted";
-}
-
-export async function readEvents(start: Date, end: Date): Promise<CalendarEvent[]> {
-  const hasPermission = await checkPermission();
-  if (!hasPermission) return [];
-
-  const calendars = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-  const calIds = calendars.map((c) => c.id);
-
-  if (calIds.length === 0) return [];
-
-  const rawEvents = await Calendar.listEvents(calIds, start, end);
-
-  return rawEvents.map((e) => ({
-    id: e.id,
-    calendarId: e.calendarId,
-    title: e.title || "(untitled)",
-    startDate: parseDate(e.startDate),
-    endDate: parseDate(e.endDate),
-    allDay: e.allDay,
-    location: e.location ?? undefined,
-    notes: e.notes ?? undefined,
-    recurrence: mapRecurrence(e.recurrenceRule),
-  }));
-}
-
-export async function readTodaysEvents(): Promise<CalendarEvent[]> {
-  const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
-  return readEvents(startOfDay, endOfDay);
-}
-
-export async function readWeekEvents(): Promise<CalendarEvent[]> {
-  const now = new Date();
-  const dayOfWeek = now.getDay();
-  const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek);
-  const endOfWeek = new Date(startOfWeek.getTime() + 7 * 24 * 60 * 60 * 1000);
-  return readEvents(startOfWeek, endOfWeek);
-}
-
-export function detectPatterns(events: CalendarEvent[]): CalendarPattern[] {
-  const byTitle = new Map<string, CalendarEvent[]>();
-  for (const e of events) {
-    if (e.allDay) continue;
-    const key = e.title.toLowerCase().trim();
-    const list = byTitle.get(key) ?? [];
-    list.push(e);
-    byTitle.set(key, list);
-  }
-
-  const patterns: CalendarPattern[] = [];
-  const today = formatDateKey(new Date());
-
-  for (const [title, group] of byTitle) {
-    const recurring = group.filter((e) => e.recurrence === "weekly" || e.recurrence === "daily");
-    if (recurring.length === 0) continue;
-
-    const dayOfWeek = [...new Set(recurring.map((e) => e.startDate.getDay()))];
-    const startTime = formatTime(recurring[0].startDate);
-    const endTime = formatTime(recurring[0].endDate);
-
-    patterns.push({
-      title: recurring[0].title,
-      dayOfWeek,
-      startTime,
-      endTime,
-      occurrences: recurring.length,
-      firstSeen: today,
-      lastSeen: today,
-    });
-  }
-
-  return patterns;
-}
-
-export function mapToCommitment(event: CalendarEvent): Commitment {
-  const startTime = event.allDay ? "12:00 AM" : formatTime(event.startDate);
-  const endTime = event.allDay ? "11:59 PM" : formatTime(event.endDate);
-
-  const id = `cal-${event.id}`;
-  const title = event.title || "(untitled)";
-
-  return {
-    id,
-    title,
-    startTime,
-    endTime,
-    completed: false,
-    locked: true,
-    priority: "high",
-    note: event.location ? `@ ${event.location}` : undefined,
-  };
-}
-
-export async function syncCalendar(): Promise<CalendarSyncResult> {
-  const events = await readTodaysEvents();
-  const weekEvents = await readWeekEvents();
-  const patterns = detectPatterns(weekEvents);
-
-  return {
-    events,
-    patterns,
-    syncedAt: new Date().toISOString(),
-  };
+/** "your calendar has standup at 10:00 am and design review at 3:00 pm." Null when it has nothing. */
+export function calendarLine(events: CalendarEvent[]): string | null {
+  if (events.length === 0) return null;
+  const named = events.length > MOST + 1 ? events.slice(0, MOST) : events;
+  const list = named.map((e) => `${e.title} at ${formatTime(e.start.getHours() + e.start.getMinutes() / 60)}`.toLowerCase());
+  if (named.length < events.length) list.push(`${events.length - named.length} more`);
+  const last = list.pop();
+  return `your calendar has ${list.length > 0 ? `${list.join(", ")} and ${last}` : last}.`;
 }

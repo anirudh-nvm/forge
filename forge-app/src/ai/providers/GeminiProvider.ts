@@ -169,11 +169,6 @@ export class GeminiProvider implements AIProvider {
     if (code) return code;
     throw this.invite?.status() === "off" ? new InviteCodeError(this.name) : new AIProviderNotConfiguredError(this.name);
   }
-
-  /** Opens the connection, and notices a code that was switched off. */
-  async warmup(): Promise<void> {
-    await this.invite?.recheck();
-  }
 }
 
 /** Our server's own reason, as opposed to Gemini's. */

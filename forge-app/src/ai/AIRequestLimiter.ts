@@ -74,5 +74,3 @@ export class AIRequestLimiter {
     this.inflight.clear();
   }
 }
-
-export const aiRequestLimiter = new AIRequestLimiter();

@@ -1,7 +1,7 @@
 import { Image, StyleSheet, Text, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import { Colors } from "../../constants/colors";
-import { FontFamily, Typography } from "../../constants/typography";
+import { Type } from "../../constants/typography";
 import FadeInView from "../ui/FadeInView";
 import type { Attachment } from "../../media/Attachments";
 import type { MemoryNotice } from "../../mentor/MemoryNotice";
@@ -48,7 +48,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
           {spoken && (
             <SymbolView name={{ ios: "waveform", android: "graphic_eq", web: "graphic_eq" }} tintColor={Colors.secondary} size={16} />
           )}
-          <Text style={[styles.text, { color: mine ? Colors.primary : "#C9C4BD" }]}>{text}</Text>
+          <Text style={[Type.body, styles.text]}>{text}</Text>
         </View>
       ) : null}
     </FadeInView>
@@ -58,9 +58,9 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
 const styles = StyleSheet.create({
   mineWrap: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "80%", marginBottom: 8, gap: 6 },
   forgeWrap: { alignSelf: "flex-start", maxWidth: "85%", marginBottom: 8 },
-  bubble: { flexDirection: "row", gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16 },
-  mine: { backgroundColor: "#262523", borderBottomRightRadius: 4 },
-  forge: { backgroundColor: "#1E1E1E", borderWidth: 1, borderColor: Colors.divider, borderBottomLeftRadius: 4 },
-  text: { flexShrink: 1, fontSize: Typography.body, lineHeight: Typography.body * 1.4, fontFamily: FontFamily.regular },
+  bubble: { flexDirection: "row", gap: 8, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 20 },
+  mine: { backgroundColor: Colors.mine, borderBottomRightRadius: 6 },
+  forge: { backgroundColor: Colors.surface, borderBottomLeftRadius: 6 },
+  text: { flexShrink: 1 },
   video: { borderRadius: 14, backgroundColor: Colors.surface, alignItems: "center", justifyContent: "center" },
 });

@@ -7,20 +7,3 @@ export type LifeSeason =
   | "other";
 
 export type MentorPersonality = "quiet" | "supportive" | "mentor";
-
-export interface UserProfile {
-  name: string;
-  preferredName: string;
-  lifeSeason: LifeSeason;
-  priorities: string[];
-  lifeDirectionId: string | null;
-  onboardingCompleted: boolean;
-  personality: MentorPersonality;
-}
-
-export interface OnboardingData {
-  name: string;
-  lifeSeason: LifeSeason | null;
-  priorities: string[];
-  personality: MentorPersonality;
-}

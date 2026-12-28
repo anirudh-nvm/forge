@@ -34,15 +34,37 @@ describe("times", () => {
   });
 
   it("uses the usual length when none is given", () => {
-    expect(time(place([{ type: "add", title: "assignment", start: 960 }]).plan, "added-assignment")).toBe("4:00 PM – 6:00 PM");
+    expect(time(place([{ type: "add", title: "assignment", start: 960 }]).plan, "added-assignment")).toBe("4:00 PM – 5:00 PM");
+    expect(time(place([{ type: "add", title: "take medicine", start: 960 }]).plan, "added-take-medicine")).toBe("4:00 PM – 4:30 PM");
+    expect(time(place([{ type: "add", title: "pack for college", start: 540 }], day(), 480).plan, "added-pack-for-college")).toBe("9:00 AM – 9:30 AM");
     expect(time(place([{ type: "add", title: "haircut", start: 960 }]).plan, "added-haircut")).toBe("4:00 PM – 5:00 PM");
   });
 
   it("moves, shifts and resizes what they name", () => {
     const moved = place([{ type: "move", id: "gym", start: 1020 }]);
-    expect(moved.rows).toEqual([{ kind: "changed", id: "gym", name: "gym", time: "5:00 PM – 6:00 PM", was: "6:00 PM" }]);
+    expect(moved.rows).toEqual([{ kind: "changed", id: "gym", name: "gym", time: "5:00 PM – 6:00 PM", was: "6:00 PM – 7:00 PM" }]);
     expect(time(place([{ type: "move", id: "call-mom", shift: 30 }]).plan, "call-mom")).toBe("9:30 PM – 10:00 PM");
     expect(time(place([{ type: "resize", id: "dsa", minutes: 60 }]).plan, "dsa")).toBe("7:00 PM – 8:00 PM");
+  });
+
+  it("gives something overdue a new length from now, not in the past", () => {
+    const overdue = () => day(["DSA", "1:00 PM", "2:00 PM"], ["Gym", "6:00 PM", "7:00 PM"]);
+    const resized = place([{ type: "resize", id: "dsa", minutes: 30 }], overdue());
+    expect(resized.rows).toEqual([{ kind: "changed", id: "dsa", name: "dsa", time: "3:10 PM – 3:40 PM", was: "1:00 PM – 2:00 PM" }]);
+    expect(time(place([{ type: "resize", id: "dsa", minutes: 240 }], overdue()).plan, "dsa")).toBe("7:00 PM – 11:00 PM");
+    // Still going on: it starts when it started.
+    expect(time(place([{ type: "resize", id: "dsa", minutes: 180 }], overdue(), 13 * 60 + 30).plan, "dsa")).toBe("1:00 PM – 4:00 PM");
+    // And a time they give is still that time.
+    expect(time(place([{ type: "resize", id: "dsa", minutes: 30 }, { type: "move", id: "dsa", start: 1020 }], overdue()).plan, "dsa")).toBe("5:00 PM – 5:30 PM");
+  });
+
+  it("is no longer left out once it's on the day", () => {
+    const plan = { ...EVENING(), unscheduled: ["Dsa graphs", "Study physics", "Reading (session 2/2)"].map((title) => ({ title, reason: "no room" })) };
+    const leftOut = (title: string) => place([{ type: "add", title, minutes: 30 }], plan).plan.unscheduled.map((u) => u.title);
+    expect(leftOut("dsa graphs")).toEqual(["Study physics", "Reading (session 2/2)"]);
+    expect(leftOut("graphs")).toEqual(["Study physics", "Reading (session 2/2)"]);
+    expect(leftOut("reading")).toEqual(["Dsa graphs", "Study physics"]);
+    expect(leftOut("study maths")).toHaveLength(3);
   });
 
   it("can swap two things", () => {
@@ -85,7 +107,7 @@ describe("clashes", () => {
   it("moves the flexible one to the nearest space, and says so", () => {
     const placed = place([{ type: "add", title: "dinner", start: 1200 }]);
     expect(time(placed.plan, "dsa")).toBe("4:00 PM – 6:00 PM");
-    expect(placed.rows.find((r) => r.id === "dsa")).toEqual({ kind: "changed", id: "dsa", name: "dsa", time: "4:00 PM – 6:00 PM", was: "7:00 PM", madeRoom: true });
+    expect(placed.rows.find((r) => r.id === "dsa")).toEqual({ kind: "changed", id: "dsa", name: "dsa", time: "4:00 PM – 6:00 PM", was: "7:00 PM – 9:00 PM", madeRoom: true });
     expect(placed.because).toBe("dinner lands on dsa, so dsa moves earlier.");
   });
 
@@ -142,8 +164,6 @@ describe("what can't be touched", () => {
     const say = "meeting is on your calendar, so i can't change it here.";
     nothing([{ type: "move", id: "cal-1", start: 1200 }], say, meeting());
     nothing([{ type: "drop", id: "cal-1" }], say, meeting());
-    const known = { ...day(["Meeting", "6:00 PM", "7:00 PM", { locked: true }]), calendarEvents: [{ id: "x", title: "Meeting" }] as never };
-    nothing([{ type: "drop", id: "meeting" }], say, known);
   });
 
   it("leaves the session in progress alone", () => {
@@ -232,15 +252,18 @@ describe("changing their mind", () => {
 it("writes the card", () => {
   const placed = place([{ type: "add", title: "groceries", minutes: 30 }, { type: "add", title: "dinner", start: 1200 }, { type: "drop", id: "gym" }]);
   expect(cardLines(placed)).toEqual([
-    { mark: "+", name: "groceries", time: "3:10 – 3:40" },
-    { mark: "–", name: "gym", time: "let go", was: "6:00" },
-    { mark: "~", name: "dsa", time: "6:00 – 8:00", was: "7:00" },
-    { mark: "+", name: "dinner", time: "8:00 – 9:00" },
+    { mark: "+", name: "groceries", time: "3:10 pm, 30 min" },
+    { mark: "–", name: "gym", time: "let go", was: "6:00 pm" },
+    { mark: "~", name: "dsa", time: "6:00 pm, 2 hours", was: "7:00 pm" },
+    { mark: "+", name: "dinner", time: "8:00 pm, 1 hour" },
   ]);
 });
 
-it("shows the old end when only the length changed", () => {
-  expect(cardLines(place([{ type: "resize", id: "dsa", minutes: 60 }]))).toEqual([{ mark: "~", name: "dsa", time: "7:00 – 8:00", was: "until 9:00" }]);
+it("shows what's different about it: how long, when, or both", () => {
+  const line = (...changes: DayChange[]) => cardLines(place(changes))[0];
+  expect(line({ type: "resize", id: "dsa", minutes: 60 })).toEqual({ mark: "~", name: "dsa", time: "7:00 pm, 1 hour", was: "2 hours" });
+  expect(line({ type: "move", id: "gym", start: 1020 })).toEqual({ mark: "~", name: "gym", time: "5:00 pm, 1 hour", was: "6:00 pm" });
+  expect(line({ type: "move", id: "gym", start: 1020 }, { type: "resize", id: "gym", minutes: 20 })).toEqual({ mark: "~", name: "gym", time: "5:00 pm, 20 min", was: "6:00 pm, 1 hour" });
 });
 
 const row0 = (placed: ReturnType<typeof placeChanges>, id: string) => placed.rows.find((r) => r.id === id);

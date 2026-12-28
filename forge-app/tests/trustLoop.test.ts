@@ -21,7 +21,7 @@ function c(title: string, start: string, end: string, extra: Partial<Commitment>
 }
 
 function plan(commitments: Commitment[]): TodayPlan {
-  return { greeting: "", summary: [], commitments, timeline: [], unscheduled: [], warnings: [], recommendation: "", status: "active" } as TodayPlan;
+  return { commitments, timeline: [], unscheduled: [], status: "active" } as TodayPlan;
 }
 
 const kept = { completed: true, outcome: "completed" as const };
@@ -45,7 +45,7 @@ describe("carrying unkept promises into the next day", () => {
 
   it("asks in the user's words and plans from them", () => {
     const items = unkeptPromises(yesterday, "2026-12-12");
-    expect(carryOverQuestion(items)).toBe("yesterday's dsa graphs (2h) didn't happen. want to carry it into today?");
+    expect(carryOverQuestion(items, "2026-12-13")).toBe("yesterday's dsa graphs (2h) didn't happen. want to carry it into today?");
     expect(carryOverText(items)).toBe("dsa graphs for 120 minutes");
   });
 
@@ -129,7 +129,6 @@ function experiment(extra: Partial<Experiment> = {}): Experiment {
     startDate: "2026-12-07",
     endDate: "2026-12-14",
     metrics: [{ name: "kept_rate", baseline: 0.25, target: 0.45 }],
-    notes: [],
     createdAt: "2026-12-07T08:00:00Z",
     window: "evening",
     ...extra,

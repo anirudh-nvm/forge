@@ -47,7 +47,7 @@ export type ProviderName = "gemini" | "openai" | "claude" | "deterministic";
 
 export interface ProviderConfig {
   serverUrl?: string;
-  invite?: Pick<InviteCode, "current" | "status" | "turnedOff" | "recheck">;
+  invite?: Pick<InviteCode, "current" | "status" | "turnedOff">;
 }
 
 export interface ProviderStatus {

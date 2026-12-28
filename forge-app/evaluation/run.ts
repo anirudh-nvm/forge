@@ -1,16 +1,11 @@
-import { summarizeEvaluation, loadEvaluationCases, runEvaluation } from "./runner";
+import { runEvaluation, summarize } from "./runner";
 
-const cases = loadEvaluationCases();
-console.log(summarizeEvaluation(cases));
+const done = runEvaluation();
+console.log(summarize(done));
 
-if (process.argv.includes("--json")) {
-  const { results } = runEvaluation(cases);
-  console.log("\nDetailed failures:");
-  for (const r of results.filter((r) => !r.pass)) {
-    console.log(
-      `  ${r.id} "${r.input}" -> ${r.actual.status} ${r.actual.type ?? ""} ${r.actual.target ?? ""}`
-    );
-  }
+// --all: every phrase and what it did, not only the ones that failed.
+if (process.argv.includes("--all")) {
+  for (const r of done.results) console.log(`${r.pass ? "ok  " : "FAIL"} ${r.id} "${r.input}" -> ${JSON.stringify(r.actual)} | ${r.reply}`);
 }
 
 // --min=<percent>: exit non-zero when the pass rate drops below the floor (used by CI).
@@ -21,10 +16,8 @@ if (minArg) {
     console.error(`Invalid ${minArg}; expected a number like --min=85`);
     process.exit(2);
   }
-  const { passRate } = runEvaluation(cases);
-  const percent = passRate * 100;
-  if (percent < min) {
-    console.error(`Planning evaluation ${percent.toFixed(1)}% is below the required ${min}%`);
+  if (done.passRate * 100 < min) {
+    console.error(`Planning evaluation ${(done.passRate * 100).toFixed(1)}% is below the required ${min}%`);
     process.exit(1);
   }
 }

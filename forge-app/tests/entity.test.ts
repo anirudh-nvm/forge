@@ -1,13 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { extractEntities, resolveEntity, entityCount } from "../src/brain/pipeline/EntityExtractor";
+import { extractEntities, resolveEntity } from "../src/brain/pipeline/EntityExtractor";
 
 describe("Entity Expansion", () => {
-  describe("entityCount", () => {
-    it("expands beyond 22 distinct entities", () => {
-      expect(entityCount()).toBeGreaterThan(50);
-    });
-  });
-
   describe("Study category", () => {
     it.each([
       ["cat prep", "CAT Prep"],

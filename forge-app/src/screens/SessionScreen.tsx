@@ -1,377 +1,174 @@
-import { useState } from "react";
-import Screen from "../components/ui/Screen";
-import { Title, Body } from "../components/ui/Typography";
-import { View, StyleSheet } from "react-native";
-import { Spacing } from "../constants/spacing";
-import { Colors } from "../constants/colors";
-import { FontFamily, Typography } from "../constants/typography";
-import Divider from "../components/ui/Divider";
-import Button from "../components/ui/Button";
-import FadeInView from "../components/ui/FadeInView";
-import IdentityCard from "../components/intelligence/IdentityCard";
-import SessionStreak from "../components/intelligence/SessionStreak";
-import TaskCheckInModal from "../components/modals/TaskCheckInModal";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/types/navigation";
+import ItsTime from "../components/experience/ItsTime";
+import Button from "../components/ui/Button";
+import Heading from "../components/ui/Heading";
+import Question from "../components/ui/Question";
+import { Colors } from "../constants/colors";
 import { useForge } from "../context/ForgeContext";
-import { useCurrentTime } from "../hooks/useCurrentTime";
-import { getSessionState } from "../engine/SessionEngine";
-import Countdown from "../components/experience/Countdown";
-import { getOutcomeMessage } from "../engine/PromiseEngine";
-import { buildIdentityCard, buildSessionStreak } from "../intelligence/IntelligenceBuilder";
-import { addTaskCheckIn } from "../ai/ConversationThreadEngine";
-import type { IdentityProgress } from "../identity/IdentityTypes";
-import type { TaskCheckInResponse } from "../types/companion";
-import { displayTitle, MISS_REASONS, missReasonReply } from "../types/commitment";
+import { FEELINGS_AFTER, noteCheckIn } from "../day/HowItFelt";
 import { MORE_TIME_OPTIONS } from "../day/MoreTime";
+import { getSessionState } from "../engine/SessionEngine";
+import { useMinute } from "../hooks/useMinute";
+import { isKept, MISS_REASONS, missReasonReply, nameOf, outcomeLabel } from "../types/commitment";
+import type { TaskCheckInResponse } from "../types/companion";
+import { dayMinutesNow, howLong, parseTimeToMinutes } from "../utils/timeUtils";
 
 type Nav = NativeStackNavigationProp<RootStackParamList, "Session">;
 
+/** Once a promise's time is over, it can still run on for this long. */
+const CAN_RUN_ON = 30;
+/** Long enough to read a thank you before the day comes back. */
+const THANKS_MS = 1200;
+
+/** Keeping one promise: the time that's left, then how it went. One question at a time. */
 export default function SessionScreen() {
   const navigation = useNavigation<Nav>();
-  const {
-    currentSession,
-    isLoading,
-    completeSession,
-    recordMissReason,
-    extendSession,
-    trustScore,
-    recoveryMessage,
-    resumeAbandonedSession,
-    completedCommitments,
-  } = useForge();
-  const currentTime = useCurrentTime();
-  const [showCheckIn, setShowCheckIn] = useState(false);
-  // Set when the user says they're done before the session's time is up.
-  // Finishing early still goes through "did you keep this promise?" —
-  // ending a session must never count as kept on its own.
-  const [finishingEarly, setFinishingEarly] = useState(false);
-  // "Need more time": the choice of how much, then what Forge says back.
-  const [askingMoreTime, setAskingMoreTime] = useState(false);
-  const [moreTimeNote, setMoreTimeNote] = useState<string | null>(null);
+  const { currentSession: session, completeSession, recordMissReason, extendSession } = useForge();
+  const now = useMinute();
+  // Being done early is still answered for: ending a session never counts as keeping the promise.
+  const [doneEarly, setDoneEarly] = useState(false);
+  const [askingHowMuch, setAskingHowMuch] = useState(false);
+  const [moreTime, setMoreTime] = useState<string | null>(null);
+  const [felt, setFelt] = useState<TaskCheckInResponse | null>(null);
 
-  if (isLoading) {
-    return (
-      <Screen>
-        <Body>loading...</Body>
-      </Screen>
-    );
-  }
+  /** Back to where they came from, past the promise's own screen. */
+  const leave = () => {
+    const { routes, index } = navigation.getState();
+    navigation.pop(routes[index - 1]?.name === "Commitment" ? 2 : 1);
+  };
+  const leaveAfterThanks = useEffectEvent(leave);
+  useEffect(() => {
+    if (!felt) return;
+    const timer = setTimeout(() => leaveAfterThanks(), THANKS_MS);
+    return () => clearTimeout(timer);
+  }, [felt]);
 
-  if (!currentSession) {
-    return (
-      <Screen>
-        <Body>no active session.</Body>
-      </Screen>
-    );
-  }
+  const screen = () => {
+    if (!session) {
+      return (
+        <Page says={<Heading about="nothing is on right now.">your day is still here.</Heading>}>
+          <Button title="view today's schedule" onPress={leave} />
+        </Page>
+      );
+    }
 
-  const sessionState = getSessionState(currentSession, currentTime);
+    const name = nameOf(session);
+    const until = session.scheduledEnd.toLowerCase();
+    const state = getSessionState(session, now);
 
-  const identityCard = buildIdentityCard(
-    {
-      trustScore,
-      observations: [],
-      memory: {
-        stable: { lifeSeason: "", priorities: [], values: [], rhythm: { preferredWakeTime: "", preferredSleepTime: "", studyPreference: "morning" }, constraints: [], lastUpdated: "" },
-        working: { weekOf: "", activeGoals: [], currentExperiments: [], activeFocus: [], recentDecisions: [], lastUpdated: "" },
-        recent: { date: "", planId: null, observations: [], adjustments: [], reflections: [], lastUpdated: "" },
-        lastBuilt: "",
-      },
-      identity: { lifeDirectionId: "", lifeDirectionTitle: "", goalProgress: [], generatedAt: "" },
-      completedSessions: [],
-    },
-    currentSession.title
-  );
-
-  const streak = buildSessionStreak({
-    trustScore,
-    observations: [],
-    memory: {
-      stable: { lifeSeason: "", priorities: [], values: [], rhythm: { preferredWakeTime: "", preferredSleepTime: "", studyPreference: "morning" }, constraints: [], lastUpdated: "" },
-      working: { weekOf: "", activeGoals: [], currentExperiments: [], activeFocus: [], recentDecisions: [], lastUpdated: "" },
-      recent: { date: "", planId: null, observations: [], adjustments: [], reflections: [], lastUpdated: "" },
-      lastBuilt: "",
-    },
-    identity: { lifeDirectionId: "", lifeDirectionTitle: "", goalProgress: [], generatedAt: "" },
-    completedSessions: [],
-  });
-
-  if (recoveryMessage && sessionState === "active") {
-    return (
-      <Screen>
-        <Title>{displayTitle(currentSession)}</Title>
-
-        <View style={{ height: Spacing.sm }} />
-
-        <Body>
-          {currentSession.scheduledStart} – {currentSession.scheduledEnd}
-        </Body>
-
-        {identityCard && (
-          <>
-            <View style={{ height: Spacing.md }} />
-            <IdentityCard identity={identityCard} />
-          </>
-        )}
-
-        <View style={{ height: Spacing.sm }} />
-
-        <Divider />
-
-        <View style={{ height: Spacing.xl }} />
-
-        <Body style={styles.recoveryMessage}>{recoveryMessage}</Body>
-
-        <View style={{ height: Spacing.lg }} />
-
-        <Countdown until={currentSession.scheduledEnd} />
-
-        <View style={{ height: Spacing.xl }} />
-
-        <Button title="Continue session" onPress={resumeAbandonedSession} />
-        <View style={{ height: Spacing.sm }} />
-        <Button title="Skip this one" onPress={() => completeSession("skipped")} />
-      </Screen>
-    );
-  }
-
-  // Every way a session ends goes through this question: the user's own
-  // report is what moves the trust score, never the button that ends it.
-  const outcomeQuestion = (
-    <View>
-      <Body>did you keep this promise?</Body>
-
-      <View style={{ height: Spacing.xl }} />
-
-      <Button
-        title="Yes, completed"
-        onPress={() => completeSession("completed")}
-      />
-      <View style={{ height: Spacing.sm }} />
-      <Button
-        title="Mostly"
-        onPress={() => completeSession("mostlyCompleted")}
-      />
-      <View style={{ height: Spacing.sm }} />
-      <Button
-        title="Not really"
-        onPress={() => completeSession("notCompleted")}
-      />
-      {finishingEarly && !currentSession.outcome && (
-        <>
-          <View style={{ height: Spacing.sm }} />
-          <Button title="Not done yet" onPress={() => setFinishingEarly(false)} />
-        </>
-      )}
-    </View>
-  );
-
-  const moreTimeChoice = (
-    <View>
-      <Body>how much more?</Body>
-      <View style={{ height: Spacing.lg }} />
-      {MORE_TIME_OPTIONS.map((minutes) => (
-        <View key={minutes}>
-          <Button
-            title={`${minutes} minutes`}
-            onPress={() => {
-              setMoreTimeNote(extendSession(minutes));
-              setAskingMoreTime(false);
-            }}
-          />
-          <View style={{ height: Spacing.sm }} />
-        </View>
-      ))}
-      <Button title="Never mind" onPress={() => setAskingMoreTime(false)} />
-    </View>
-  );
-
-  const missed = currentSession.outcome === "notCompleted" || currentSession.outcome === "skipped";
-
-  // After a promise isn't kept Forge asks what happened, once, and learns
-  // from the answer. Failure becomes feedback; skipping the question is fine.
-  const missReasonQuestion = (
-    <View>
-      <Body>what got in the way?</Body>
-      <View style={{ height: Spacing.lg }} />
-      {MISS_REASONS.map(({ reason, label }) => (
-        <View key={reason}>
-          <Button title={label} onPress={() => recordMissReason(reason)} />
-          <View style={{ height: Spacing.sm }} />
-        </View>
-      ))}
-    </View>
-  );
-
-  const result = currentSession.outcome ? (
-    <View>
-      <Body>{getOutcomeMessage(currentSession.outcome)}</Body>
-
-      {missed && !currentSession.missReason ? (
-        <>
-          <View style={{ height: Spacing.xl }} />
-          {missReasonQuestion}
-          <Button title="Move on" onPress={() => setShowCheckIn(true)} />
-        </>
-      ) : (
-        <>
-          {currentSession.missReason && (
-            <>
-              <View style={{ height: Spacing.lg }} />
-              <Body style={styles.trustMessage}>{missReasonReply(currentSession.missReason)}</Body>
-            </>
-          )}
-
-          {/* The trust score stays internal: Forge uses it, the user never sees a number. */}
-          {streak && (
-            <>
-              <View style={{ height: Spacing.sm }} />
-              <SessionStreak streak={streak} />
-            </>
-          )}
-
-          <View style={{ height: Spacing.xl }} />
-
-          <Button title="Move on" onPress={() => setShowCheckIn(true)} />
-          <View style={{ height: Spacing.sm }} />
-          <Button title="View today's schedule" onPress={() => navigation.navigate("Today")} />
-        </>
-      )}
-    </View>
-  ) : null;
-
-  return (
-    <Screen>
-      <Title>{displayTitle(currentSession)}</Title>
-
-      <View style={{ height: Spacing.sm }} />
-
-      <Body>
-        {currentSession.scheduledStart} – {currentSession.scheduledEnd}
-      </Body>
-
-      {identityCard && (
-        <>
-          <View style={{ height: Spacing.md }} />
-          <IdentityCard identity={identityCard} />
-        </>
-      )}
-
-      <View style={{ height: Spacing.sm }} />
-
-      <Divider />
-
-      <View style={{ height: Spacing.xl }} />
-
-      {sessionState === "waiting" && (
-        <View>
-          <FadeInView delay={100}>
-            <Body style={styles.getReadyLabel}>we'll take it from here</Body>
-          </FadeInView>
-
-          <FadeInView delay={300}>
-            <Countdown until={currentSession.scheduledStart} />
-          </FadeInView>
-
-          <FadeInView delay={500}>
-            <View style={styles.divider} />
-          </FadeInView>
-
-          <FadeInView delay={600}>
-            <Body style={styles.getReadyLabel}>get ready.</Body>
-          </FadeInView>
-
-          <View style={{ height: Spacing.xl }} />
-
-          {currentSession.message.map((paragraph, index) => (
-            <Body key={index}>{paragraph}</Body>
+    if (session.outcome) {
+      const went = outcomeLabel({ completed: true, outcome: session.outcome })!;
+      if (session.missReason) {
+        return (
+          <Page says={<Heading about={went}>{missReasonReply(session.missReason)}</Heading>}>
+            <Button title="move on" onPress={leave} />
+          </Page>
+        );
+      }
+      // Each of these is asked once, and leaving it is fine.
+      if (!isKept({ completed: true, outcome: session.outcome })) {
+        return (
+          <Question about={went} ask="what got in the way?">
+            {MISS_REASONS.map(({ reason, label }) => (
+              <Button key={reason} kind="answer" title={label} onPress={() => recordMissReason(reason)} />
+            ))}
+            <Button kind="quiet" title="not now" onPress={leave} />
+          </Question>
+        );
+      }
+      return (
+        <Question about={felt ? "got it. we'll keep that in mind." : went} ask="how was it?">
+          {FEELINGS_AFTER.map(({ response, label }) => (
+            <Button
+              key={response}
+              kind="answer"
+              title={label}
+              chosen={felt === response}
+              disabled={felt !== null}
+              onPress={() => {
+                setFelt(response);
+                void noteCheckIn(response).catch(() => {});
+              }}
+            />
           ))}
+          {!felt && <Button kind="quiet" title="not now" onPress={leave} />}
+        </Question>
+      );
+    }
 
-          <View style={{ height: Spacing.xl }} />
+    if (state === "waiting") {
+      return (
+        <Page says={<ItsTime about="get ready." name={name} until={session.scheduledStart} line={`starts at ${session.scheduledStart.toLowerCase()}`} />}>
+          <Button title="view today's schedule" onPress={leave} />
+        </Page>
+      );
+    }
 
-          <Button title="View today's schedule" onPress={() => navigation.navigate("Today")} />
-        </View>
-      )}
+    if (askingHowMuch) {
+      return (
+        <Question about={`${name}, until ${until}`} ask="how much more?">
+          {MORE_TIME_OPTIONS.map((minutes) => (
+            <Button
+              key={minutes}
+              kind="answer"
+              title={`${minutes} minutes`}
+              onPress={() => {
+                setMoreTime(extendSession(minutes));
+                setAskingHowMuch(false);
+                setDoneEarly(false);
+              }}
+            />
+          ))}
+          <Button kind="quiet" title="never mind" onPress={() => setAskingHowMuch(false)} />
+        </Question>
+      );
+    }
 
-      {askingMoreTime && !currentSession.outcome && moreTimeChoice}
+    if (state === "active" && !doneEarly) {
+      return (
+        <Page says={<ItsTime about={`now, until ${until}`} name={name} until={session.scheduledEnd} line={moreTime ?? "forget everything else."} />}>
+          <Button title="i'm done" onPress={() => setDoneEarly(true)} />
+          <Button kind="second" title="need more time" onPress={() => setAskingHowMuch(true)} />
+          <Button kind="quiet" title="skip this one" onPress={() => completeSession("skipped")} />
+        </Page>
+      );
+    }
 
-      {sessionState === "active" && !finishingEarly && !askingMoreTime && (
-        <View>
-          <Countdown until={currentSession.scheduledEnd} />
+    const end = parseTimeToMinutes(session.scheduledEnd);
+    const lasted = howLong(end - parseTimeToMinutes(session.scheduledStart)).replace(/minutes?$/, "min");
+    return (
+      <Question about={moreTime ?? `${name}, ${lasted}`} ask="did you keep this promise?">
+        <Button kind="answer" title="Yes, completed" onPress={() => completeSession("completed")} />
+        <Button kind="answer" title="Mostly" onPress={() => completeSession("mostlyCompleted")} />
+        <Button kind="answer" title="Not really" onPress={() => completeSession("notCompleted")} />
+        {state === "active" && <Button kind="quiet" title="not done yet" onPress={() => setDoneEarly(false)} />}
+        {state !== "active" && dayMinutesNow(now) - end < CAN_RUN_ON && (
+          <Button kind="quiet" title="need more time" onPress={() => setAskingHowMuch(true)} />
+        )}
+      </Question>
+    );
+  };
 
-          <View style={{ height: Spacing.lg }} />
+  return <SafeAreaView style={styles.container}>{screen()}</SafeAreaView>;
+}
 
-          <Body>{moreTimeNote ?? "forget everything else."}</Body>
-
-          <View style={{ height: Spacing.xl }} />
-
-          <Button title="I'm done" onPress={() => setFinishingEarly(true)} />
-          <View style={{ height: Spacing.sm }} />
-          <Button title="Need more time" onPress={() => setAskingMoreTime(true)} />
-          <View style={{ height: Spacing.sm }} />
-          <Button title="Skip this one" onPress={() => completeSession("skipped")} />
-        </View>
-      )}
-
-      {result}
-
-      {!currentSession.outcome && (sessionState === "completed" || (sessionState === "active" && finishingEarly)) && outcomeQuestion}
-
-      {sessionState === "missed" && !currentSession.outcome && !askingMoreTime && (
-        <View>
-          <Body>{moreTimeNote ?? "this slot has ended."}</Body>
-
-          <View style={{ height: Spacing.xl }} />
-
-          {outcomeQuestion}
-
-          <View style={{ height: Spacing.sm }} />
-          <Button title="Need more time" onPress={() => setAskingMoreTime(true)} />
-          <View style={{ height: Spacing.sm }} />
-          <Button
-            title="Skip this one"
-            onPress={() => completeSession("skipped")}
-          />
-        </View>
-      )}
-
-      <TaskCheckInModal
-        visible={showCheckIn}
-        commitmentTitle={displayTitle(currentSession)}
-        onSelect={async (response: TaskCheckInResponse) => {
-          await addTaskCheckIn(currentSession.id, response);
-          setShowCheckIn(false);
-          navigation.navigate("Today");
-        }}
-      />
-    </Screen>
+/** What there is to say at the top, and what they can do about it within reach. */
+function Page({ says, children }: { says: ReactNode; children: ReactNode }) {
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      {says}
+      <View style={styles.actions}>{children}</View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  getReadyLabel: {
-    fontSize: Typography.body,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-    marginBottom: Spacing.md,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.divider,
-    width: "100%",
-    marginBottom: Spacing.lg,
-  },
-  trustMessage: {
-    fontSize: Typography.footnote,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-  },
-  recoveryMessage: {
-    fontSize: Typography.callout,
-    fontFamily: FontFamily.regular,
-    color: Colors.muted,
-    lineHeight: 24,
-  },
+  container: { flex: 1, backgroundColor: Colors.background },
+  page: { flexGrow: 1, justifyContent: "space-between", gap: 32, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 12 },
+  actions: { gap: 10 },
 });

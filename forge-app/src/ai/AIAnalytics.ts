@@ -4,7 +4,6 @@ import type {
   OperationTiming,
   RequestRecord,
   TokenRecord,
-  AISource,
   DebugRequest,
 } from "./metrics/types";
 
@@ -20,7 +19,6 @@ function round1(n: number): number {
  * Forge keeps a running ledger of everything the AI stack does:
  *  - total requests + latency (avg / fastest / slowest)
  *  - cache hits vs misses
- *  - AI vs deterministic fallback split
  *  - retries and parse failures
  *  - success rate
  *
@@ -31,13 +29,10 @@ class AIAnalytics {
   private requestLog: RequestRecord[] = [];
   private tokenLog: TokenRecord[] = [];
   private debugLogInternal: DebugRequest[] = [];
-  private lastFallbackReason: string | null = null;
   private cacheHits = 0;
   private cacheMisses = 0;
   private retryCount = 0;
   private parseFailures = 0;
-  private aiOperations = 0;
-  private deterministicOperations = 0;
 
   private latencyTotal = 0;
   private latencyFastest = Number.POSITIVE_INFINITY;
@@ -66,13 +61,8 @@ class AIAnalytics {
     return this.debugLogInternal;
   }
 
-  get fallbackReason(): string | null {
-    return this.lastFallbackReason;
-  }
-
   recordDebug(entry: DebugRequest): void {
     this.debugLogInternal.push(entry);
-    if (entry.fallbackReason) this.lastFallbackReason = entry.fallbackReason;
     if (this.debugLogInternal.length > 100) this.debugLogInternal.shift();
   }
 
@@ -88,11 +78,11 @@ class AIAnalytics {
     else this.failures++;
   }
 
-  recordCacheHit(_key?: string): void {
+  recordCacheHit(): void {
     this.cacheHits++;
   }
 
-  recordCacheMiss(_key?: string): void {
+  recordCacheMiss(): void {
     this.cacheMisses++;
   }
 
@@ -106,11 +96,6 @@ class AIAnalytics {
 
   recordParseFailure(): void {
     this.parseFailures++;
-  }
-
-  recordOperation(source: AISource): void {
-    if (source === "ai") this.aiOperations++;
-    else this.deterministicOperations++;
   }
 
   private timingFor(operation: AIOperation): OperationTiming {
@@ -136,7 +121,6 @@ class AIAnalytics {
   }
 
   summary(): AnalyticsSummary {
-    const total = this.aiOperations + this.deterministicOperations;
     const realCalls = this.successes + this.failures;
     const totalRequests = this.requestLog.length;
 
@@ -149,8 +133,6 @@ class AIAnalytics {
       ),
       fastestMs: this.latencyFastest === Number.POSITIVE_INFINITY ? 0 : this.latencyFastest,
       slowestMs: this.latencySlowest,
-      aiUsedPct: round1(total > 0 ? (this.aiOperations / total) * 100 : 0),
-      deterministicPct: round1(total > 0 ? (this.deterministicOperations / total) * 100 : 0),
       retryCount: this.retryCount,
       parseFailures: this.parseFailures,
       successRate: round1(realCalls > 0 ? (this.successes / realCalls) * 100 : 0),
@@ -162,13 +144,10 @@ class AIAnalytics {
     this.requestLog = [];
     this.tokenLog = [];
     this.debugLogInternal = [];
-    this.lastFallbackReason = null;
     this.cacheHits = 0;
     this.cacheMisses = 0;
     this.retryCount = 0;
     this.parseFailures = 0;
-    this.aiOperations = 0;
-    this.deterministicOperations = 0;
     this.latencyTotal = 0;
     this.latencyFastest = Number.POSITIVE_INFINITY;
     this.latencySlowest = 0;

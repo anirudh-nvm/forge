@@ -11,15 +11,18 @@
  *
  * Ids are stable ("consistency:gym") so an answer is remembered across days.
  */
-import type { PastDay } from "../learning/TimingLearning";
-import { attemptsFrom } from "../learning/TimingLearning";
-import { MISS_REASONS, type Commitment, type MissReason, isKept } from "../types/commitment";
-import { areasFor, servesDirection } from "../identity/IdentityLink";
-import type { Observation, ObservationStatus, SupportingEvent } from "./ObservationTypes";
+import { attemptsFrom, type Attempt, type PastDay } from "../learning/TimingLearning";
+import { daysBetween, weekday } from "../day/ForgeDay";
+import { promisesOn } from "../day/Promises";
+import { MISS_REASONS, type MissReason, isKept } from "../types/commitment";
+import { isAbout } from "../brain/PriorityKeywords";
+import { areasFor } from "../identity/IdentityLink";
 
 export const WINDOW_DAYS = 28;
 export const CONFIDENCE_GATE = 0.8;
 export const RECENCY_DAYS = 14;
+/** Kept at least this often counts as almost always. */
+const ALMOST_ALWAYS = 0.8;
 /** A pattern has to show up on this many different days... */
 const MIN_DAYS = 7;
 /** ...and hold over at least two weeks ("repeated pattern over weeks"). */
@@ -30,9 +33,12 @@ function overWeeks(dates: string[]): boolean {
   return unique.length >= MIN_DAYS && daysBetween(unique[0], unique[unique.length - 1]) >= MIN_SPAN_DAYS;
 }
 
-export type ObservationMemory = Record<string, { status: ObservationStatus; discussedAt?: string }>;
+export type ObservationMemory = Record<string, { status: "confirmed" | "dismissed"; discussedAt?: string }>;
 
-export type Noticed = Observation & {
+export type Noticed = {
+  id: string;
+  text: string;
+  confidence: number;
   /** Good news first: celebrating outranks discussing a struggle. */
   positive: boolean;
   /** The hopeful close or concrete next step. */
@@ -42,10 +48,6 @@ export type Noticed = Observation & {
 /** Confidence from the amount of evidence: 10 attempts clear the gate, 15+ is as sure as it gets. */
 export function confidenceFor(sampleSize: number): number {
   return Math.min(0.95, Math.round((0.5 + 0.4 * Math.min(sampleSize / 12, 1) + (sampleSize >= 15 ? 0.05 : 0)) * 100) / 100);
-}
-
-function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 }
 
 function recent(days: PastDay[], today: string): PastDay[] {
@@ -59,41 +61,17 @@ function reasonLabel(reason: MissReason): string {
   return MISS_REASONS.find((r) => r.reason === reason)?.label ?? reason;
 }
 
-function events(list: { date: string; title: string; kept: boolean }[]): SupportingEvent[] {
-  return list.map((a, i) => ({
-    id: `${a.date}:${a.title}:${i}`,
-    timestamp: `${a.date}T12:00:00.000Z`,
-    type: a.kept ? "completed" : "skipped",
-    title: a.title,
-  }));
+/** Tries at each promise, by its name as people say it. */
+function byName(tries: Attempt[]): Map<string, Attempt[]> {
+  const names = new Map<string, Attempt[]>();
+  for (const a of tries) {
+    const name = a.title.toLowerCase();
+    names.set(name, [...(names.get(name) ?? []), a]);
+  }
+  return names;
 }
 
-function observation(
-  id: string,
-  category: Observation["category"],
-  text: string,
-  evidence: { date: string; title: string; kept: boolean }[],
-  extra: Pick<Noticed, "positive" | "nextStep"> & { commitmentTitle?: string }
-): Noticed {
-  const supportingEvents = events(evidence);
-  return {
-    id,
-    category,
-    text,
-    confidence: confidenceFor(evidence.length),
-    supportingEvents,
-    firstSeen: supportingEvents[0]?.timestamp ?? "",
-    lastSeen: supportingEvents[supportingEvents.length - 1]?.timestamp ?? "",
-    status: "new",
-    metadata: {
-      commitmentTitle: extra.commitmentTitle,
-      sampleSize: evidence.length,
-      trendDirection: extra.positive ? "up" : "down",
-    },
-    positive: extra.positive,
-    nextStep: extra.nextStep,
-  };
-}
+const keptOf = (tries: { kept: boolean }[]) => tries.filter((a) => a.kept).length;
 
 /** Everything noticed in the last four weeks, before any gate. */
 export function noticeFrom(
@@ -106,61 +84,48 @@ export function noticeFrom(
   const found: Noticed[] = [];
 
   // Consistency, per promise.
-  const byTitle = new Map<string, ReturnType<typeof attemptsFrom>>();
-  for (const a of attemptsFrom(window)) {
-    byTitle.set(a.title, [...(byTitle.get(a.title) ?? []), a]);
-  }
-  for (const [title, list] of byTitle) {
+  for (const [name, list] of byName(attemptsFrom(window))) {
     if (!overWeeks(list.map((a) => a.date))) continue;
-    const kept = list.filter((a) => a.kept).length;
+    const kept = keptOf(list);
     const rate = kept / list.length;
-    const name = title.toLowerCase();
+    const id = `consistency:${name}`;
+    const confidence = confidenceFor(list.length);
     const fact = `${name} was kept ${kept} of the last ${list.length} times it was planned.`;
-    if (rate >= 0.8) {
-      found.push(
-        observation(`consistency:${name}`, "consistency", fact, list, {
-          positive: true,
-          nextStep: "that's what trusting yourself looks like.",
-          commitmentTitle: title,
-        })
-      );
+    if (rate >= ALMOST_ALWAYS) {
+      found.push({ id, text: fact, confidence, positive: true, nextStep: "that's what trusting yourself looks like." });
     } else if (rate <= 0.4) {
       const reasons = new Map<MissReason, number>();
       for (const a of list) if (a.missReason) reasons.set(a.missReason, (reasons.get(a.missReason) ?? 0) + 1);
       const [topReason, topCount] = [...reasons].sort((a, b) => b[1] - a[1])[0] ?? [];
       // Name a reason only when it explains at least half of the misses.
       const because = topReason && topCount && topCount * 2 >= list.length - kept ? ` the reason you gave most often: ${reasonLabel(topReason)}.` : "";
-      found.push(
-        observation(`consistency:${name}`, "consistency", `${fact}${because}`, list, {
-          positive: false,
-          nextStep: `smaller pieces are easier to start. if it helps, tell me "${name} in 2 sessions" when we plan.`,
-          commitmentTitle: title,
-        })
-      );
+      found.push({
+        id,
+        text: `${fact}${because}`,
+        confidence,
+        positive: false,
+        nextStep: `smaller pieces are easier to start. if it helps, tell me "${name} in 2 sessions" when we plan.`,
+      });
     }
   }
 
   // Identity: promises toward who the user is becoming.
   if (direction) {
     const areas = areasFor(direction, priorities);
-    const toward: { date: string; title: string; kept: boolean }[] = [];
-    for (const { date, plan } of window) {
-      for (const c of plan.commitments as Commitment[]) {
-        if (c.locked || c.missReason === "not_important" || !servesDirection(c, areas)) continue;
-        toward.push({ date, title: c.title, kept: c.completed && isKept(c) });
-      }
-    }
-    const kept = toward.filter((a) => a.kept).length;
-    if (overWeeks(toward.map((a) => a.date)) && kept / Math.max(1, toward.length) >= 0.7) {
-      found.push(
-        observation(
-          `identity:${direction.toLowerCase()}`,
-          "identity",
-          `over the last four weeks you kept ${kept} of ${toward.length} promises toward becoming ${direction.toLowerCase()}.`,
-          toward,
-          { positive: true, nextStep: "that's who you said you wanted to become, showing up." }
-        )
-      );
+    const toward = window.flatMap(({ date, plan }) =>
+      promisesOn(plan)
+        .filter((c) => c.missReason !== "not_important" && isAbout(c, areas))
+        .map((c) => ({ date, kept: isKept(c) }))
+    );
+    const kept = keptOf(toward);
+    if (overWeeks(toward.map((a) => a.date)) && kept / toward.length >= 0.7) {
+      found.push({
+        id: `identity:${direction.toLowerCase()}`,
+        text: `over the last four weeks you kept ${kept} of ${toward.length} promises toward becoming ${direction.toLowerCase()}.`,
+        confidence: confidenceFor(toward.length),
+        positive: true,
+        nextStep: "that's who you said you wanted to become, showing up.",
+      });
     }
   }
 
@@ -193,4 +158,37 @@ export function chooseObservation(
 /** The user's answer, remembered: "that's right" confirms, "not now" dismisses. */
 export function remember(memory: ObservationMemory, id: string, answer: "confirmed" | "dismissed", now: string): ObservationMemory {
   return { ...memory, [id]: { status: answer, discussedAt: now } };
+}
+
+/** Fewer tries than this say nothing about a person. */
+const MIN_TRIES = 3;
+
+/** How many of the latest days like today it was planned on went by without it. */
+function slippedLately(tries: Attempt[], today: string): number {
+  const dates = [...new Set(tries.map((a) => a.date))].filter((d) => weekday(d) === weekday(today)).sort().reverse();
+  const kept = dates.findIndex((d) => tries.some((a) => a.date === d && a.kept));
+  return kept === -1 ? dates.length : kept;
+}
+
+/**
+ * A word before planning today: the promise they keep best, and the one most
+ * likely to slip. Nothing they asked not to hear about, nothing on thin evidence.
+ */
+export function beforePlanning(days: PastDay[], memory: ObservationMemory, today: string): string[] {
+  const promises = [...byName(attemptsFrom(recent(days, today)))]
+    .filter(([name, tries]) => tries.length >= MIN_TRIES && memory[`consistency:${name}`]?.status !== "dismissed")
+    .map(([name, tries]) => ({ name, kept: keptOf(tries), of: tries.length, slipped: slippedLately(tries, today) }))
+    .sort((a, b) => b.kept / b.of - a.kept / a.of || b.of - a.of || a.name.localeCompare(b.name));
+
+  const best = promises.find((p) => p.kept / p.of >= ALMOST_ALWAYS);
+  const slipping = promises.filter((p) => p.slipped >= 2).sort((a, b) => b.slipped - a.slipped)[0];
+  const hard = promises.filter((p) => p.kept / p.of < 0.5).pop();
+  return [
+    ...(best ? [`you almost always keep ${best.name}: ${best.kept} of ${best.of}.`] : []),
+    ...(slipping
+      ? [`${slipping.name} slipped the last ${slipping.slipped} ${weekday(today)}s it was planned.`]
+      : hard
+        ? [`${hard.name} has been hard to keep lately: ${hard.kept} of ${hard.of}.`]
+        : []),
+  ];
 }

@@ -7,6 +7,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     setItem: async (k: string, v: string) => void disk.set(k, v),
     removeItem: async (k: string) => void disk.delete(k),
     multiRemove: async (keys: string[]) => keys.forEach((k) => disk.delete(k)),
+    getAllKeys: async () => [...disk.keys()],
   },
 }));
 

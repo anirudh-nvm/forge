@@ -90,7 +90,3 @@ export function healthScore(thresholds: HealthThresholds = DEFAULT_HEALTH_THRESH
     costToday,
   };
 }
-
-export const healthDashboard = {
-  score: healthScore,
-};

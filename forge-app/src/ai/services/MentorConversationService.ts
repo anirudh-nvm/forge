@@ -2,7 +2,7 @@ import type { AIClient } from "../AIClient";
 import type { MediaPart } from "../types/AIResponse";
 import { buildMentorConversationPrompt, type MentorConversationContext } from "../prompts/MentorConversationPrompt";
 import { jsonWithRetry } from "../RetryEngine";
-import { classifyError, type GracefulFailure } from "../GracefulFailure";
+import { classifyError, type FailureKind } from "../GracefulFailure";
 import { Logger } from "../debug/Logger";
 import type { DayChange } from "../../day/PlaceChanges";
 import { keepKnownTimes, plannedSources, readChanges, withQuestion } from "../../mentor/MentorChanges";
@@ -24,7 +24,7 @@ export type MentorTurn = {
   forget: ToldMemory | null;
 };
 
-export type MentorTurnResult = { ok: true; turn: MentorTurn } | { ok: false; failure: GracefulFailure };
+export type MentorTurnResult = { ok: true; turn: MentorTurn } | { ok: false; failure: FailureKind };
 
 export type MentorTurnInput = Omit<MentorConversationContext, "attached"> & { media: MediaPart[] };
 
@@ -173,10 +173,10 @@ export function createMentorConversationService(client: AIClient) {
       );
       const turn = parseMentorTurn(result.data, input);
       if (turn) return { ok: true, turn };
-      return { ok: false, failure: classifyError(new Error("empty mentor turn")) };
+      return { ok: false, failure: "unknown" };
     } catch (e) {
       const failure = classifyError(e);
-      Logger.warn(`[mentor] turn failed (${failure.kind})`);
+      Logger.warn(`[mentor] turn failed (${failure})`);
       return { ok: false, failure };
     }
   }
